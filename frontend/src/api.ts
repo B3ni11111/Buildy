@@ -12,7 +12,8 @@ export async function http<T = any>(method: string, path: string, body?: unknown
   const headers: Record<string, string> = {};
   const token = await bearer();
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (viewAs) headers['X-View-As'] = viewAs;
+  // Admin-console routes are about the whole app, not one role: previewing "Resident" must not turn them into 403 "Admins only".
+  if (viewAs && !path.startsWith('/admin/')) headers['X-View-As'] = viewAs;
   let payload: BodyInit | undefined;
   if (form) payload = form;
   else if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
