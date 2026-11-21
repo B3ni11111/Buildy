@@ -10,10 +10,11 @@ import { AdminModule } from './admin/admin.module.js';
 import { DocsModule } from './docs/docs.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { DevModule } from './dev/dev.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { CognitoAuthGuard } from './auth/cognito-auth.guard.js';
 
 @Module({
-  imports: [PrismaModule, UsersModule, BuildingsModule, IssuesModule, DocsModule, PaymentsModule, AdminModule, DevModule],
+  imports: [PrismaModule, UsersModule, BuildingsModule, IssuesModule, DocsModule, PaymentsModule, NotificationsModule, AdminModule, DevModule],
   controllers: [AppController],
   providers: [AppService, { provide: APP_GUARD, useClass: CognitoAuthGuard }],
 })

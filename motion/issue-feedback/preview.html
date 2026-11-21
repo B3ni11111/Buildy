@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Issue animation</title>
+<style>body{margin:0;background:#06D63E;font-family:system-ui,sans-serif}canvas{display:block;width:390px;height:844px}#ui{position:fixed;top:8px;left:400px;display:flex;flex-direction:column;gap:6px}button{font-size:14px;padding:6px 10px}</style></head><body>
+<canvas id="c" width="780" height="1688"></canvas>
+<div id="ui"><button onclick="start()">Restart</button><button onclick="setO(1)">Success</button><button onclick="setO(2)">Error</button><div>Background:</div><button onclick="bg('#06D63E')">Green</button><button onclick="bg('#0D0E0D')">Dark</button><button onclick="bg('#0A6A29')">Night green</button><div id="s"></div></div>
+<script src="https://unpkg.com/@rive-app/canvas@2.49.1/rive.js"></script><script>
+let r;
+function start(){ if(r) r.cleanup(); r=new rive.Rive({src:'issue-feedback-nobg.riv',canvas:document.getElementById("c"),stateMachines:"State Machine 1",autoplay:true,autoBind:true,onLoad:()=>{r.resizeDrawingSurfaceToCanvas();r.viewModelInstance.boolean("hold").value=false;},onStateChange:e=>{document.getElementById("s").textContent=e.data.join(", ");}});}
+function bg(c){ document.body.style.background=c; }
+function setO(v){ r.viewModelInstance.number("outcome").value=v; }
+// Test helper: show one timeline at an exact frame (60 fps)
+function show(name,frame){ if(r) r.cleanup(); r=new rive.Rive({src:'issue-feedback-nobg.riv',canvas:document.getElementById("c"),animations:name,autoplay:false,onLoad:()=>{r.resizeDrawingSurfaceToCanvas();r.scrub(name,frame/60);}}); }
+start();
+</script></body></html>

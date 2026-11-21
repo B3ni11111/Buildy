@@ -11,6 +11,7 @@ const DOC_SELECT = {
   id: true,
   buildingId: true,
   title: true,
+  committeeOnly: true,
   fileName: true,
   mimeType: true,
   sizeBytes: true,
@@ -25,13 +26,20 @@ export class DocsService {
     private readonly buildingsService: BuildingsService,
   ) {}
 
+  /** Management sees every document; a resident sees the ones for everyone and their own. */
   async list(cognitoSub: string, buildingId: string) {
-    await this.buildingsService.requireMember(cognitoSub, buildingId);
-    return this.prisma.doc.findMany({ where: { buildingId }, select: DOC_SELECT, orderBy: { uploadDate: 'desc' } });
+    const viewer = await this.buildingsService.requireMember(cognitoSub, buildingId);
+    const manager = await this.buildingsService.isManager(viewer, buildingId);
+    return this.prisma.doc.findMany({
+      where: { buildingId, ...(manager ? {} : { OR: [{ committeeOnly: false }, { uploaderId: viewer.id }] }) },
+      select: DOC_SELECT,
+      orderBy: { uploadDate: 'desc' },
+    });
   }
 
-  async upload(cognitoSub: string, buildingId: string, file: UploadedFileData | undefined, title?: string) {
+  async upload(cognitoSub: string, buildingId: string, file: UploadedFileData | undefined, title?: string, committeeOnly = false) {
     const user = await this.buildingsService.requireMember(cognitoSub, buildingId);
+    if (committeeOnly && !(await this.buildingsService.isManager(user, buildingId))) throw new ForbiddenException('Only building management can share a document with the committee only');
     if (!file) throw new BadRequestException('No file uploaded');
     const src = await saveUpload(buildingId, file);
 
@@ -42,6 +50,7 @@ export class DocsService {
           buildingId,
           uploaderId: user.id,
           title: title?.trim() || fallbackTitle,
+          committeeOnly,
           src,
           fileName: file.originalname,
           mimeType: file.mimetype,
@@ -63,9 +72,18 @@ export class DocsService {
     return presignGet(doc.src, doc.mimeType);
   }
 
-  async rename(cognitoSub: string, docId: string, title: string) {
-    await this.requireUploaderOrAdmin(cognitoSub, docId);
-    return this.prisma.doc.update({ where: { id: docId }, data: { title: title.trim() }, select: DOC_SELECT });
+  /** The uploader (or an admin) renames a document and/or changes who can see it. */
+  async rename(cognitoSub: string, docId: string, title?: string, committeeOnly?: boolean) {
+    const doc = await this.requireUploaderOrAdmin(cognitoSub, docId);
+    if (committeeOnly !== undefined) {
+      const user = await this.prisma.user.findUniqueOrThrow({ where: { cognitoSub } });
+      if (committeeOnly && !(await this.buildingsService.isManager(user, doc.buildingId))) throw new ForbiddenException('Only building management can share a document with the committee only');
+    }
+    return this.prisma.doc.update({
+      where: { id: docId },
+      data: { ...(title?.trim() ? { title: title.trim() } : {}), ...(committeeOnly !== undefined ? { committeeOnly } : {}) },
+      select: DOC_SELECT,
+    });
   }
 
   async remove(cognitoSub: string, docId: string) {

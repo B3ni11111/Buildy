@@ -2,6 +2,8 @@
 
 NestJS + Prisma 7 + PostgreSQL. Serves the buildy API on port 3000. See the [root README](../README.md) for what the app does and [worklog](../docs/worklog.md) for decisions and gotchas.
 
+Runs in two ways: locally in Docker, and on AWS as a container **Lambda** (via the Lambda Web Adapter, behind a function URL). How it is deployed and wired on AWS: `../build-infra/docs/ARCHITECTURE.md`.
+
 ## Layout
 
 ```
@@ -14,12 +16,19 @@ src/
   issues/      issues with a status, status history, attachments and the weekly ping
   payments/    monthly fees (demo): setup (open mode/day, default fee/method), open a month, mark paid (method,
                who paid / who confirmed / how), change a fee, logs, a resident's own part, the payer and the fake Pay
-  docs/        document upload / download / rename / delete (multer, files on disk)
+  docs/        document upload / download / rename / delete (multer in memory → S3)
   uploads/     S3 storage helper for docs, issues and pictures (saveUpload/putObject, removeUploads, presignGet, key builders, allow-list)
   admin/       admin-only building, contact-link and role management
   cities/      the city list (for the building wizard)
+  dev/         dev-only sign-in helpers (GET /dev/users, DEV_LOGIN only)
+  prisma/      PrismaService (SSL + pool size from env on AWS), database-url.ts (builds DATABASE_URL from Secrets Manager on AWS)
+  main.ts      starts the API, or the migrate server when RUN_MODE=migrate
+  migrate-server.ts  AWS migrate Lambda: POST runs `prisma migrate deploy` + seed-cities; GET only answers "ok"
 prisma/
-  schema.prisma, migrations/, seed.ts (cities + demo buildings), data/cities.json, grant-admin.ts
+  schema.prisma, migrations/, data/cities.json, grant-admin.ts
+  seed.ts         local dev seed: cities + demo buildings + mock users (+ Dev Playground with DEV_LOGIN). Never on AWS.
+  seed-cities.ts  cities only, insert-only; used by the migrate Lambda on AWS
+Dockerfile        build → slim image with the Lambda Web Adapter and the RDS CA bundle; CMD only starts the server
 ```
 
 ## Access rules
@@ -91,11 +100,16 @@ Errors use normal HTTP codes: 400 validation / unsupported file / missing status
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | Postgres connection string. |
+| `DATABASE_URL` | Postgres connection string. Set locally. On AWS it is left unset and built at start from the four `DB_*` variables below. |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_SECRET_ARN` | **AWS only.** RDS address and the Secrets Manager secret holding the username/password (`src/prisma/database-url.ts`). |
+| `DB_SSL_CA` | **AWS only.** Path of the RDS CA bundle in the image (`/app/rds-ca.pem`); turns on verified SSL. |
+| `DB_POOL_MAX` | **AWS only.** Max DB connections per Lambda (`2`). |
+| `RUN_MODE` | `migrate` = start the migrate server instead of the API (the AWS migrate Lambda). |
+| `AWS_LWA_PORT` | **AWS only.** Port the Lambda Web Adapter forwards to (`3000`). |
 | `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` | Used to verify id tokens. |
 | `CORS_ORIGIN` | Allowed frontend origin(s), comma-separated. |
-| `AWS_REGION`, `S3_BUCKET` | Private bucket for uploaded files (`us-east-1`). |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Key of the `buildy-app-dev` IAM user (Put/Get/Delete on `buildings/*` and `users/*` only). Root `.env` only. |
+| `AWS_REGION`, `S3_BUCKET` | Private bucket for uploaded files. Locally: the old account's dev bucket (`us-east-1`). On AWS: `buildy-<env>-files` in `eu-west-1`, region set by Lambda. |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | **Local only.** Key of the `buildy-app-dev` IAM user (Put/Get/Delete on `buildings/*` and `users/*` only). On AWS the Lambda's IAM role is used instead. |
 | `PORT` | Default 3000. |
 | `PAYMENTS_PERIOD_MINUTES` | **Dev only** (override compose: `5`): a payments "month" lasts that many minutes, for demos. Unset = calendar months. |
 | `DEV_LOGIN` | **Dev only** (override compose: `true`): accept dev "sign in as" tokens for the seeded `mock-user-*` accounts, serve `GET /dev/users`, and seed the "Dev Playground" building and the only mock admin, `claudeAdminTesting` (mock-user-11). The app refuses to start with it when `NODE_ENV=production`. |
@@ -109,6 +123,10 @@ Copy `.env.example` to `.env` for bare-metal runs; Docker Compose sets these its
 docker compose exec backend npm run admin:grant -- someone@example.com   # make an admin (--revoke to undo)
 docker compose exec backend npx prisma migrate deploy                     # apply migrations
 docker compose exec backend npx prisma db seed                            # re-run the (idempotent) seed
+
+# AWS (from ../build-infra; see its docs/CHEATSHEET.md)
+./deploy-backend.sh staging                   # build + push the image, update both Lambdas
+RUN_MIGRATE=yes ./deploy-backend.sh staging   # ...and apply migrations + the city list
 
 # bare metal
 npm install

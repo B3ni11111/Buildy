@@ -1,4 +1,4 @@
-import { IsEnum, IsIn, IsInt, IsOptional, IsUUID, Max, Min, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min, ValidateIf } from 'class-validator';
 import { PaymentMethod, PaymentsOpenMode } from '@prisma/client';
 
 export const FEE_SCOPES = ['once', 'permanent'] as const;
@@ -51,4 +51,19 @@ export class SetPayerDto {
   @ValidateIf((_, value) => value !== null)
   @IsUUID()
   userId!: string | null;
+}
+
+/** A resident's payment: which owed months (default all) and how much (default everything owed in them). */
+export class PayDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(60)
+  @IsString({ each: true })
+  periods?: string[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  amount?: number;
 }

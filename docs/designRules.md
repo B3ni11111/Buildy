@@ -8,21 +8,78 @@ The code is the source of truth: [`frontend/src/theme.ts`](../frontend/src/theme
 
 Warm, calm, editorial. Muted forest green on warm neutrals, a serif for big headings, generous whitespace. No neons, gradients or heavy shadows.
 
-## Colors
+> Direction update (2026-11-17): the animations settled a new look, "playful minimalism" (see [Visual style](#visual-style-playful-minimalism-flat-25d-2026-11-17) below). The user wants the app itself to move toward it during the mobile redesign. Until it is built, the sections below describe what the code does today; where they disagree with the new style section, the new section is the direction.
 
-| Role | Light | Dark |
-|---|---|---|
-| Primary (buttons, links, active, focus) | `#3A5A40` | `#7FB685` |
-| Primary light (hover) | `#6B8F71` | `#A8D0AD` |
-| Primary dark (pressed) | `#2A4030` | `#5C8F63` |
-| Page background | `#F7F6F3` | `#0F1B2A` |
-| Surface (cards, dialogs) | `#FFFFFF` | `#192534` |
-| Text | `#22261F` | `#E9EBED` |
-| Text, secondary | `#5B6660` | `#9BA7B6` |
-| Divider / borders | `#E3E2DB` | `#414D5C` |
-| Danger | MUI `error` red | MUI `error` red |
+## Platforms
 
-- Dark mode uses deep navy surfaces and cool gray text, modelled on the AWS console, with buildy's green lifted for contrast.
+These rules are shared by web and mobile. Mobile-specific rules (screen size, safe areas, thumb reach, overlays) live in [designRules.mobile.md](designRules.mobile.md). A separate `designRules.web.md` will be created only when web needs rules that differ from this file.
+
+## Colors (redesign, 2026-11-11, shades not final)
+
+Three colors only, each in 3 shades (light → dark). Use these for everything, including layering and the 3D scene's flat shading. No other hues, no gradients.
+
+| Color | Shade 1 (light) | Shade 2 (base) | Shade 3 (dark) |
+|---|---|---|---|
+| Green | `#5C8064` | `#3A5A40` | `#2A4030` |
+| White | `#FFFFFF` | `#F1F0EC` | `#DEDCD5` |
+| Dark gray (never pure black) | `#4B4E4B` | `#343634` | `#232523` |
+
+- Green 1 is the app background behind the Home scene and cards; white cards sit on it.
+- Dark gray is for text and small details, never for large building surfaces.
+- The exact shades may still change; keep every color behind a token so a change is one edit.
+- The old palette (forest green on cream, navy dark mode) is being replaced; `frontend/src/theme.ts` still has it until the redesign is built.
+
+## Animation colors (2026-11-16)
+
+Used in the Rive success animations; motion rules are in [animations.md](animations.md).
+
+| Role | Value |
+|---|---|
+| Background | Bright green `#06D63E` |
+| Green shades (shadows, tiny details) | `#4FE57A` light, `#04A32E` dark, `#036F20` deepest |
+| Folder, cabinet and drawers | The three whites: `#FFFFFF`, `#F1F0EC`, `#DEDCD5` |
+| Small details (lock, text) | Dark gray from the table above, never large surfaces |
+
+- The bright green is for animations. Whether it replaces the muted app green `#5C8064` is still open; keep every color behind a token.
+- The green shades beyond `#06D63E` are proposed, not final.
+
+## Visual style: playful minimalism, flat 2.5D (2026-11-17)
+
+Settled with the user while building the upload feedback animations (`docs/animations.md`). In one line: white shapes on a single bright green, flat colors, rounded chunky forms, depth only from a solid fake side shade, calm continuous motion. Duolingo is the user's closest reference for the feel (gamified, friendly, clean).
+
+**Names for this style (established industry terms, for briefing other tools):** playful minimalism, flat design (semi-flat), flat 2.5D or pseudo-3D (faux 3D), flat or two-tone shading, hard (solid) shadow as opposed to a soft blurred drop shadow, chunky rounded UI, illustration-led UI, gamified UI.
+
+### Look
+
+- **Color:** white objects on one flat bright green background (`#06D63E`, see Animation colors). Dark gray only for small details and text. Deeper greens (`#04A32E`, `#036F20`) only for shade and cracks. No gradients, no black outlines, no other hues.
+- **Depth:** a solid side shade, never a blurred shadow. Light comes from the left, so the shade sits on the right (and on undersides). The shade is one flat darker tone of the same object (for white, `#DEDCD5`).
+- **Shade geometry:** the shade must share the silhouette exactly. Its outer edge sits on the object's own curve; nothing may poke out above or beside the lit shape (a spike at a rounded tip is a bug). The shade's outer corner radius is slightly smaller than the lit side's (for example 5 against 8) so it reads as thickness.
+- **Shape language:** rounded and chunky, with round stroke caps and joins on every stroke. Letters and marks are built from rounded strokes, kept simple and centered in their surface.
+- **Marks:** a white circle (about 92px on the 390 wide animation canvas) holding a dark gray X, or a bright green check made of two rounded bars (a single closed path turns into a triangle). Minimal, no extras.
+- **Components:** not every component needs the side shade. Use it for key objects and primary actions (for example a pressable button with a solid darker band underneath, the usual "3D button" of Duolingo-like apps). Plain cards and secondary controls stay flat. Keep it minimal.
+- **Text:** dark gray on white, white on green. A short caption sits under the mark, large enough to read (at least 16px).
+
+### Motion
+
+- Fluid and continuous: ease-in-out with velocity flowing across keyframes, no stepped or pulsing movement.
+- No overshoot and no spring bounce. At most one gentle squash and stretch moment (the cabinet hop).
+- Depth by size and position (far is small and high), camera pans instead of cuts, objects may leave the frame on purpose.
+- Marks enter with a short fade and a 16px rise (about 12 frames at 60fps).
+- Every flow step is its own moment: a clear beginning, one idea, a clear end.
+- Reduced motion: replace the animation with a short fade. Tap skips to the end.
+
+### Loading and waiting
+
+- No endlessly spinning wheel. Use a calm illustrated waiting state (for example the folder zooms out and holds still until the result arrives), skeleton screens for lists, and optimistic UI where safe. The pause is part of the design: leave air, do not fill every second.
+- The animation never guesses the result: it freezes until the app sends one (success, too heavy, error or no connection).
+
+### Brief for another AI (paste as is)
+
+> Design style: playful minimalism, flat 2.5D / pseudo-3D UI in the spirit of Duolingo. Mostly white elements on one bright green background (#06D63E), flat colors only (no gradients, no black outlines), rounded corners, chunky shapes. Depth is shown with a solid flat side shade (two-tone shading, hard shadow), never a blurred drop shadow; the shade shares the object's silhouette and has a slightly smaller corner radius. Buttons and cards may use a solid darker bottom band like Duolingo's 3D / pressable buttons, but not on every component.
+>
+> Motion: UI motion design with fluid, continuous easing, no overshoot and no spring bounce, with at most one gentle squash and stretch moment. Use state feedback animations (success, error, too heavy) as delight moments, and illustrated waiting states instead of a spinner, built in Rive.
+>
+> Tone: clean, professional, clear, slightly toy-like; each step of a flow feels like its own moment.
 
 ## Typography
 

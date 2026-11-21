@@ -2,6 +2,18 @@ import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { ensureDatabaseUrl } from './prisma/database-url.js';
 
+/** The JSON body of a POST, or {} when there is none (a plain POST still just migrates). */
+async function readBody(req: import('node:http').IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  try {
+    const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * "Migrate mode" (RUN_MODE=migrate): used by a second Lambda made from the same image.
  *
@@ -25,6 +37,18 @@ export async function runMigrateServer() {
     }
     try {
       await ensureDatabaseUrl();
+      const body = await readBody(req);
+      // POST {"grantAdmin":"a@b.com"} (optionally "revoke":true): sets the global admin flag instead of migrating.
+      if (typeof body.grantAdmin === 'string') {
+        const args = ['prisma/grant-admin.ts', body.grantAdmin, ...(body.revoke === true ? ['--revoke'] : [])];
+        const r = spawnSync('node_modules/.bin/tsx', args, { env: { ...process.env, HOME: '/tmp' }, encoding: 'utf8' });
+        res.writeHead(r.status === 0 ? 200 : 500, { 'content-type': 'text/plain' });
+        res.end(`exit ${r.status}
+${r.stdout}
+${r.stderr}
+${r.error ?? ''}`);
+        return;
+      }
       // The Prisma CLI (schema engine) takes SSL settings from the URL, not from our code.
       const ca = process.env.DB_SSL_CA;
       const url = ca

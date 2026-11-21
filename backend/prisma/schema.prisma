@@ -27,12 +27,9 @@ enum RelationType {
   @@map("relation_type")
 }
 
-// Bit and PayBox count as one method (2026-10-22).
+// Only card for now (2026-11-21); cash, transfer and Bit / PayBox come later.
 enum PaymentMethod {
   card
-  cash
-  transfer
-  bit_paybox
 
   @@map("payment_method")
 }
@@ -104,7 +101,10 @@ model Building {
   entryCode    String?              @map("entry_code")
   name         String               @map("building_name")
   description  String?
+  // Floors above the street: only drives the 3D building in the app (1-8).
+  floors       Int                  @default(3) @db.SmallInt
   createdAt    DateTime             @default(now()) @map("created_at")
+  notifications Notification[]
   members      BuildingUser[]
   roles        UserRoleAssignment[]
   apartments   Apartment[]
@@ -113,6 +113,7 @@ model Building {
   docs         Doc[]
   issues       Issue[]
   payments     Payment[]
+  paymentTransactions PaymentTransaction[]
   paymentSettings BuildingPaymentSettings?
 
   @@unique([cityId, address])
@@ -146,8 +147,11 @@ model User {
   issues        Issue[]
   issueUpdates  IssueUpdate[]
   attachments   IssueAttachment[]
+  notifications Notification[]
   paymentsPaid  Payment[]            @relation("PaymentPaidBy")
   paymentsConfirmed Payment[]        @relation("PaymentConfirmedBy")
+  transactionsPaid PaymentTransaction[] @relation("TransactionPaidBy")
+  transactionsConfirmed PaymentTransaction[] @relation("TransactionConfirmedBy")
   payerOf       Apartment[]          @relation("ApartmentPayer")
 
   @@map("users")
@@ -196,6 +200,7 @@ model Apartment {
   payer          User?               @relation("ApartmentPayer", fields: [payerId], references: [id], onDelete: SetNull)
   residents      ApartmentResident[]
   payments       Payment[]
+  paymentTransactions PaymentTransaction[]
 
   @@unique([buildingId, number])
   @@map("apartments")
@@ -217,6 +222,8 @@ model Payment {
   // dev-only 5-minute test periods (PAYMENTS_PERIOD_MINUTES) fit too.
   period          DateTime
   amount          Int
+  // How much of `amount` has been paid. status = paid exactly when paidAmount >= amount; 0 < paidAmount < amount is "part paid".
+  paidAmount      Int           @default(0) @map("paid_amount")
   status          PaymentStatus @default(unpaid)
   paidAt          DateTime?     @map("paid_at")
   // The apartment's payer (resident) at the time of payment.
@@ -230,10 +237,52 @@ model Payment {
   provider        String?
   externalRef     String?       @map("external_ref")
   createdAt       DateTime      @default(now()) @map("created_at")
+  items           PaymentTransactionItem[]
 
   @@unique([buildingId, apartmentNumber, period])
   @@index([buildingId, period])
   @@map("payments")
+}
+
+// One payment received: a month, part of a month, or several months at once. The receipt and the payment history.
+model PaymentTransaction {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  buildingId      String        @map("building_id") @db.Uuid
+  building        Building      @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  apartmentId     Int?          @map("apartment_id")
+  apartment       Apartment?    @relation(fields: [apartmentId], references: [id], onDelete: SetNull)
+  apartmentNumber Int           @map("apartment_number") @db.SmallInt
+  amount          Int
+  method          PaymentMethod?
+  // Shown on the receipt; unique.
+  reference       String        @unique
+  paidById        String?       @map("paid_by") @db.Uuid
+  paidBy          User?         @relation("TransactionPaidBy", fields: [paidById], references: [id], onDelete: SetNull)
+  confirmedById   String?       @map("confirmed_by") @db.Uuid
+  confirmedBy     User?         @relation("TransactionConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
+  confirmation    PaymentConfirmation?
+  provider        String?
+  externalRef     String?       @map("external_ref")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  items           PaymentTransactionItem[]
+
+  @@index([buildingId, createdAt])
+  @@index([apartmentId])
+  @@map("payment_transactions")
+}
+
+// Which charges a transaction paid, and how much of each.
+model PaymentTransactionItem {
+  id            Int                @id @default(autoincrement())
+  transactionId String             @map("transaction_id") @db.Uuid
+  transaction   PaymentTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  paymentId     String             @map("payment_id") @db.Uuid
+  payment       Payment            @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  amount        Int
+
+  @@index([transactionId])
+  @@index([paymentId])
+  @@map("payment_transaction_items")
 }
 
 // A building's payments setup (one row per building; no row = management hasn't set it up yet).
@@ -301,6 +350,8 @@ model Doc {
   uploaderId String?  @map("uploader") @db.Uuid
   uploader   User?    @relation(fields: [uploaderId], references: [id], onDelete: SetNull)
   title      String
+  // true = only building management (and the uploader) can see it.
+  committeeOnly Boolean @default(false) @map("committee_only")
   uploadDate DateTime @default(now()) @map("upload_date")
   // Storage key of the file, in the S3 bucket: buildings/<buildingId>/images|documents/<uuid>-<name> (never a user-supplied path).
   src        String
@@ -322,6 +373,8 @@ model Issue {
   author          User?             @relation(fields: [authorId], references: [id], onDelete: SetNull)
   title           String
   description     String?
+  // Where in the building (Lobby, Garden, Parking...), a short free label.
+  location        String?
   status          IssueStatus       @default(opened)
   createdAt       DateTime          @default(now()) @map("created_at")
   statusChangedAt DateTime          @default(now()) @map("status_changed_at")
@@ -372,4 +425,26 @@ model IssueAttachment {
 
   @@index([issueId])
   @@map("issue_attachments")
+}
+
+// What the app tells a person (a payment reminder today). Written by the server; the apps read and mark them.
+enum NotificationKind {
+  payment_reminder
+
+  @@map("notification_kind")
+}
+
+model Notification {
+  id         String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  buildingId String           @map("building_id") @db.Uuid
+  building   Building         @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  kind       NotificationKind
+  text       String
+  createdAt  DateTime         @default(now()) @map("created_at")
+  readAt     DateTime?        @map("read_at")
+
+  @@index([userId, createdAt])
+  @@map("notifications")
 }

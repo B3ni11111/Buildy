@@ -3,7 +3,7 @@
 > Purpose: the current database structure: tables, fields, the user hierarchy and how everything connects.
 
 > **Living document.** Update it in the same change as any edit to `backend/prisma/schema.prisma` or the role/permission rules.
-> Last updated: **2026-10-22** · schema migrations up to `20261022020000_payments_round2`.
+> Last updated: **2026-11-21** · schema migrations up to `20261121010000_web_additions`.
 
 PostgreSQL, managed with Prisma 7 (`backend/prisma/schema.prisma`). Table and column names are snake_case in the database (Prisma maps them to camelCase in code).
 
@@ -87,6 +87,10 @@ erDiagram
     users |o--o{ payments : "paid / confirmed by"
     users |o--o{ apartments : "pays (payer_id)"
     buildings ||--o| building_payment_settings : "payments setup"
+    payments ||--o{ payment_transaction_items : "paid by"
+    payment_transactions ||--o{ payment_transaction_items : "pays"
+    buildings ||--o{ payment_transactions : "has (deleted with the building)"
+    apartments |o--o{ payment_transactions : "paid for"
 
     cities {
         int id PK "CBS settlement code"
@@ -196,6 +200,7 @@ erDiagram
         smallint apartment_number "copy, keeps the log readable"
         timestamp period "start of the month"
         int amount "snapshot of the fee"
+        int paid_amount "how much of it was paid"
         payment_status status
         timestamp paid_at
         uuid paid_by FK "the payer"
@@ -205,6 +210,25 @@ erDiagram
         text provider "empty in the demo"
         text external_ref "future provider reference"
         timestamp created_at
+    }
+    payment_transactions {
+        uuid id PK
+        uuid building_id FK
+        int apartment_id FK "null once the apartment is gone"
+        smallint apartment_number
+        int amount "what this payment covered"
+        payment_method method
+        text reference UK "on the receipt"
+        uuid paid_by FK
+        uuid confirmed_by FK
+        payment_confirmation confirmation
+        timestamp created_at
+    }
+    payment_transaction_items {
+        int id PK
+        uuid transaction_id FK
+        uuid payment_id FK
+        int amount "of the charge this payment paid"
     }
     docs {
         uuid id PK
@@ -240,6 +264,7 @@ The official list of Israeli cities and settlements (1,316 rows) from the Centra
 | `address` | text | Unique together with `city_id`. Admin-only to change. A building can be created by any user (see §1), so the first to claim an address holds it until an admin steps in. |
 | `entry_code` | text, optional | Door code — text so leading zeros survive ("0821"). Building management can edit. |
 | `description` | text, optional | Building management can edit. |
+| `floors` | smallint, default 3 | Floors above the street (1-8); only drives the 3D building in the app. Building management can edit. |
 | `created_at` | timestamp | |
 
 ### `users`
@@ -285,7 +310,7 @@ A physical apartment in a building (unique `building_id` + `number`). Set by bui
 | `floor` | int, optional | |
 | `sqrm` | int, optional | Size in m². |
 | `monthly_payment` | int, optional | The apartment's own **standing** monthly fee (₪). Building management changes it with "permanent" in the Payments tile; every month that is opened copies it into a `payments` row. Empty = the building's `default_fee` (else 0). |
-| `payment_method` | `card` / `cash` / `transfer` / `bit_paybox`, optional | How this apartment usually pays (Bit and PayBox are one method). Pre-selected when a payment is confirmed; empty = the building's `default_method`, else card. |
+| `payment_method` | `card`, optional | How this apartment usually pays. Card is the only method for now (cash, transfer and Bit / PayBox come later). Pre-selected when a payment is confirmed; empty = the building's `default_method`, else card. |
 | `payer_id` | uuid → `users.id`, optional | Who pays the fee — chosen by an **owner** of the apartment (themselves or the renter). Empty, or no longer linked to the apartment = the first-linked owner pays (with no owner, the renter). `SET NULL` on account deletion. Only the payer gets the demo Pay button. |
 
 ### `apartment_residents`
@@ -326,6 +351,7 @@ A problem a resident reports. Visible to the whole building. Status flow: `opene
 | `building_id` | uuid FK | |
 | `author` | uuid → `users.id`, optional | `NULL` once the author deleted their account → "Former resident". |
 | `title`, `description` | text | Description optional. |
+| `location` | text, optional | Where in the building (Lobby, Garden, Parking…), a short label chosen when reporting. |
 | `status` | `opened` / `in_process` / `denied` / `resolved` | Only building management (and admins) change it, and only along the flow above. The author edits/deletes while `opened`; nobody edits a closed issue. |
 | `created_at`, `status_changed_at` | timestamp | |
 | `last_pinged_at` | timestamp, optional | The author's last "ping" (allowed once every 7 days, only while `opened`/`in_process`). The list sorts active issues by `last_pinged_at ?? created_at`, newest first, so a ping brings an issue back to the top. |
@@ -355,6 +381,7 @@ Pictures and files on an issue — on the original report (`update_id` NULL) or 
 | `created_at` | timestamp | |
 
 ### `payments` — monthly fees (demo)
+> **2026-11-21:** a charge can now be **part paid** and one payment can cover **several months**; every payment received is a row in `payment_transactions` (below). The sentence "No partial payments" further down is out of date.
 A permanent log: one row per apartment per month, created when the **month opens**: by building management's click, or by itself on the building's open day (see `building_payment_settings`). Each charge's `amount` is copied from `apartments.monthly_payment`, else the building's `default_fee`. Unique per building + apartment number + month. No partial payments and **no undo**: a charge is `unpaid` or `paid`. Changing a fee with "one-time" edits only this month's unpaid charge; "permanent" also edits the standing fee. Paid charges and past months never change; only the current month can be changed.
 
 | Column | Type | Notes |
@@ -365,6 +392,7 @@ A permanent log: one row per apartment per month, created when the **month opens
 | `apartment_number` | smallint | Copy of the number, so the log reads after `apartment_id` is gone. |
 | `period` | timestamp | Start of the period: the first day of the month (Israel time, stored as midnight UTC). In dev, `PAYMENTS_PERIOD_MINUTES=5` makes each period 5 minutes long, for demos. |
 | `amount` | int | Snapshot of the fee for that month (₪). |
+| `paid_amount` | int, default 0 | How much of `amount` has been paid. `status = paid` exactly when `paid_amount >= amount`; `0 < paid_amount < amount` with status `unpaid` is **part paid**. A fee cannot be lowered under `paid_amount`. |
 | `status` | `unpaid` / `pending` / `paid` / `failed` | The demo uses `unpaid` and `paid`; `pending` / `failed` are for a future payment provider. |
 | `paid_at` | timestamp, optional | When it was paid ("paid on"; `period` is the month it is *for*). |
 | `paid_by` | uuid → `users.id`, optional | **Who paid**: the apartment's payer at that moment (rows before 2026-10-22 hold whoever marked them paid). `SET NULL` on account deletion. |
@@ -376,6 +404,35 @@ A permanent log: one row per apartment per month, created when the **month opens
 
 Privacy: building management sees every apartment's charge, the collected / goal total and the building-wide **payments log**; a resident sees only the apartments they own or rent, and in each apartment's log only the months since their `linked_at`.
 
+### `payment_transactions` — every payment received (the receipt and the payment history)
+One row per payment: a whole month, part of a month, or several months at once (a resident's *Pay*, management's *Mark paid* / *Mark all*). Never deleted except with the building. Paid charges from before 2026-11-21 were backfilled as one transaction each (reference `LEGACY-<id>`).
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid, PK | |
+| `building_id` | uuid FK | Cascade. |
+| `apartment_id` | int FK, optional | `SET NULL` if the apartment is ever deleted. |
+| `apartment_number` | smallint | Copy of the number, so the history reads after the apartment is gone. |
+| `amount` | int | What this payment covered (₪): the sum of its items. |
+| `method` | `payment_method`, optional | Card only for now. |
+| `reference` | text, unique | Shown on the receipt (`BLD-` + 10 hex characters). |
+| `paid_by`, `confirmed_by` | uuid → `users.id`, optional | The payer, and who confirmed it (management, or the resident themselves). `SET NULL` on account deletion. |
+| `confirmation` | `single` / `bulk` / `self` / `automatic`, optional | How it was confirmed. |
+| `provider`, `external_ref` | text, optional | Empty in the demo; a future payment provider fills them. |
+| `created_at` | timestamp | |
+
+### `payment_transaction_items`
+Which charges a transaction paid and how much of each (a payment is allocated to the oldest owed month first). Deleted with the transaction.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | int, PK | |
+| `transaction_id` | uuid FK | Cascade. |
+| `payment_id` | uuid FK → `payments.id` | Cascade. |
+| `amount` | int | The part of that charge this payment paid. |
+
+**Balance** is not stored: it is the unpaid remainder (`amount - paid_amount`) of every charge of a month before the current one. Management sees it per apartment (`GET …/manage/payments/balance`); a resident sees only their own apartments' debt.
+
 ### `building_payment_settings` — a building's payments setup
 One row per building (no row = not set up yet: the Payments tile asks management to set it up). Filled by the "Create a building" wizard's payments step or from the tile; changes apply to coming months. Deleted with the building.
 
@@ -385,7 +442,7 @@ One row per building (no row = not set up yet: the Payments tile asks management
 | `open_mode` | `manual` / `auto` | `manual`: management presses *Open this month*. `auto`: the month opens by itself the first time anyone looks on or after `open_day` (no scheduler; right away in the dev 5-minute test mode). Management can still open it early by hand. |
 | `open_day` | smallint | Day of the month (1–28) for `auto`. |
 | `default_fee` | int, optional | Fee of every apartment without its own `monthly_payment`. |
-| `default_method` | `payment_method`, optional | Method pre-selected for apartments without their own. |
+| `default_method` | `payment_method`, optional | Method pre-selected for apartments without their own (card, the only one for now). |
 | `created_at`, `updated_at` | timestamp | |
 
 ### `docs`
@@ -397,9 +454,24 @@ The database keeps only the details; the file itself lives in the private S3 buc
 | `building_id` | uuid FK | |
 | `uploader` | uuid → `users.id`, optional | `NULL` once the uploader deleted their account → "Former resident". |
 | `title` | text | |
+| `committee_only` | bool, default false | `true` = only building management and the uploader see it. Only management can set it; residents see documents for everyone and their own. |
 | `src` | text | Server-generated path `<buildingId>/<uuid><ext>`. |
 | `file_name`, `mime_type`, `size_bytes` | | Original name, type (allow-listed), size (≤ 10 MB). |
 | `upload_date` | timestamp | |
+
+---
+
+### `notifications`
+What the app tells a person; today only the **payment reminder** that building management sends with "Remind unpaid" (one per payer of an apartment that has not paid this month). Nothing is sent outside the app: the apps read `GET /notifications` and mark them read with `POST /notifications/read`. Deleted with the user or the building.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid, PK | |
+| `user_id` | uuid FK | Cascade. |
+| `building_id` | uuid FK | Cascade. |
+| `kind` | `payment_reminder` | More kinds later. |
+| `text` | text | |
+| `created_at`, `read_at` | timestamp | `read_at` empty = unread. |
 
 ---
 
@@ -407,10 +479,10 @@ The database keeps only the details; the file itself lives in the private S3 buc
 
 | Deleting… | Also deletes | Keeps |
 |---|---|---|
-| a **building** | its memberships, roles, apartments (+ residents), blocks, contact links, issues (+ updates and attachments), docs — and the uploaded files on disk | — |
+| a **building** | its memberships, roles, apartments (+ residents), blocks, contact links, issues (+ updates and attachments), docs — and its files in S3 | — |
 | a **user** (account deletion) | their memberships, roles, apartment links, blocks against them, and their picture file | their issues, status changes, attachments and docs (author/uploader set to NULL → "Former resident"); blocks they made (`blocked_by` → NULL) |
 | a **member** from one building (leave / remove / block) | their membership, role and apartment links **in that building** | the apartments themselves, their issues and other content, other buildings |
-| an **issue** | its status changes and attachments — and the files on disk | — |
+| an **issue** | its status changes and attachments — and their files in S3 | — |
 | a **city** | — | blocked while any building is in it |
 
 A building's **payments** are deleted only together with the building. Removing a member, replacing apartments or deleting an account keeps them.

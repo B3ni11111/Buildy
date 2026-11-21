@@ -43,19 +43,21 @@ You stay signed in across reloads for up to 30 days: the app silently renews Cog
 | **Committee head / management company** (same level, per building) | Everything a resident can, plus in their building: edit members' **technical info** (apartments, owner/renter, floor, size, payment method), **add residents by their user ID**, **change issue statuses** (with a note), **remove** or **block/unblock** residents, edit the building's description, door code and contact links, see phone numbers. They can't remove/block themselves, each other or admins. Anyone can create a building and become its committee head or management company; an admin can change roles later. There is no separate committee-member role: every resident is a member. |
 | **Admin** (global super user, `users.is_admin`) | Everything, in every building: create / edit / delete buildings (with the same wizard, without becoming a member), manage contact links, assign member roles, remove or block anyone, change any issue's status, and edit/delete any issue or document. Admins work from the **admin console** (opened from the floating wrench): a searchable building list on the side to jump between buildings, and per-building tabs — Overview, Members, Issues, Documents. From a building's Overview an admin can **join** it (as resident, committee head or management company), so it appears in their own building switcher; **Open building** jumps straight to it in the app (joining first, with a role, if needed). Two more tabs: **Apartments** (every apartment with floor, size, residents, who pays, fee, method and this month's state) and **Payments** (the same budget, settings and payments log the committee head has). The wrench also has **View as** — Admin, Committee head, Management company or Resident — which makes the app *and the backend* treat the admin as that role in every building (management roles keep building-management powers, but no admin powers) until switched back to Admin. |
 
-Making someone an admin: they sign in once, then
-`docker compose exec backend npm run admin:grant -- their@email.com` (add `--revoke` to undo).
+Making someone an admin (local Docker): they sign in once, then
+`docker compose exec backend npm run admin:grant -- their@email.com` (add `--revoke` to undo). On the AWS staging environment there is no admin yet: the database is private, so this needs a small addition first.
 
 ## Architecture
 
 ```
 buildy/
-  frontend/   Vite + React 19 + MUI. Talks to the backend with the user's Cognito id token.
+  frontend/   Vite + React 19 + TypeScript. Talks to the backend with the user's Cognito id token.
   backend/    NestJS + Prisma 7 + PostgreSQL. Verifies every request's Cognito token.
   docker-compose.yml            postgres + backend + frontend (production-style images)
   docker-compose.override.yml   dev mode: live reload for both apps (merged automatically)
-  amplify.yml                   deploys the frontend only (AWS Amplify Hosting)
+  amplify.yml                   builds the frontend on AWS Amplify Hosting
 ```
+
+**Where it runs:** a **staging** environment on AWS is live (since November 2026): the website on AWS Amplify, the backend as an AWS Lambda function, a managed PostgreSQL database (RDS), files in a private S3 bucket, and Google sign-in through Cognito. Each environment has its own AWS account; a production environment will follow the same setup. The infrastructure is described as code in a separate repository (`build-infra`).
 
 - **Identity** is owned by Cognito. The backend's global guard verifies the `id_token` on every request and finds-or-creates the matching `users` row by its Cognito `sub`.
 - **Uploads** (documents and profile pictures) are stored in a private S3 bucket under server-generated keys; the database keeps the details. Files open through short-lived (5 minute) links the backend issues only after its access checks.
@@ -92,7 +94,7 @@ docker compose up -d        # dev mode with live reload → http://localhost:808
 - New npm dependency → `docker compose up -d --build -V`.
 - Production-like check before pushing: `docker compose -f docker-compose.yml up -d --build`.
 
-On start the backend applies database migrations and seeds the city list plus three demo buildings (empty — an admin adds people from the console's Members tab, using their user IDs).
+On start (locally) the backend applies database migrations and seeds the city list plus three demo buildings (empty — an admin adds people from the console's Members tab, using their user IDs).
 
 **Automated tests (`e2e/`, Playwright):** with the Docker stack running, run once `cd e2e && npm install && npx playwright install chromium`, then `npm test` (or `npm run test:headed` to watch, `npm run report` for the HTML report). The suite signs in as the mock users, creates its own throwaway building through the API, walks the main flows (dev sign-in, payments across head / owner / renter, the admin console) and deletes the building at the end; it never touches real data or the Dev Playground. The payments flow waits for a fresh 5-minute dev period if one is about to end.
 

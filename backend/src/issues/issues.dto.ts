@@ -12,6 +12,12 @@ export class CreateIssueDto {
   @IsString()
   @MaxLength(5000)
   description?: string;
+
+  /** Where in the building: Lobby, Garden, Parking... */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  location?: string;
 }
 
 export class UpdateIssueDto {

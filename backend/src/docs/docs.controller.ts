@@ -11,7 +11,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { DocsService, MAX_UPLOAD_BYTES, type UploadedFileData } from './docs.service.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { AuthUser } from '../auth/auth-user.type.js';
@@ -21,13 +21,23 @@ class UploadDocDto {
   @IsString()
   @MaxLength(200)
   title?: string;
+
+  /** Multipart fields are strings: "true" = for building management only. */
+  @IsOptional()
+  @IsString()
+  committeeOnly?: string;
 }
 
 class RenameDocDto {
+  @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(200)
-  title!: string;
+  title?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  committeeOnly?: boolean;
 }
 
 const uploadInterceptor = FileInterceptor('file', {
@@ -53,7 +63,7 @@ export class DocsController {
     @UploadedFile() file: UploadedFileData | undefined,
     @Body() dto: UploadDocDto,
   ) {
-    return this.docsService.upload(user.cognitoSub, buildingId, file, dto.title);
+    return this.docsService.upload(user.cognitoSub, buildingId, file, dto.title, dto.committeeOnly === 'true');
   }
 }
 
@@ -68,7 +78,7 @@ export class DocDetailController {
 
   @Patch(':id')
   rename(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RenameDocDto) {
-    return this.docsService.rename(user.cognitoSub, id, dto.title);
+    return this.docsService.rename(user.cognitoSub, id, dto.title, dto.committeeOnly);
   }
 
   @Delete(':id')

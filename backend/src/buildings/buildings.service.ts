@@ -12,6 +12,7 @@ const BUILDING_SUMMARY_SELECT = {
   id: true,
   name: true,
   address: true,
+  floors: true,
   city: { select: { id: true, name: true } },
 } as const;
 
@@ -411,7 +412,7 @@ export class BuildingsService {
    * `asRequester`: `user` is the one making this request, so a previewed role ("view as") applies.
    * Pass false when checking someone else (e.g. the target of a removal) — their real role counts.
    */
-  private async isManager(user: { id: string; isAdmin: boolean }, buildingId: string, asRequester = true) {
+  async isManager(user: { id: string; isAdmin: boolean }, buildingId: string, asRequester = true) {
     const viewed = asRequester ? viewedRole(user) : null;
     if (viewed) return MANAGEMENT_ROLES.includes(viewed);
     if (user.isAdmin) return true;

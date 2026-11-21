@@ -61,6 +61,13 @@ export class UpdateBuildingDetailsDto {
   @IsString()
   @MaxLength(20)
   entryCode?: string | null;
+
+  /** Floors above the street, for the 3D building. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(8)
+  floors?: number;
 }
 
 /** One person management adds by their user ID, with at least one apartment. */

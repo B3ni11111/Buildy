@@ -1,8 +1,9 @@
+import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { BuildingPaymentSettings, PaymentMethod, Prisma, RelationType } from '@prisma/client';
+import type { BuildingPaymentSettings, Payment, PaymentConfirmation, PaymentMethod, Prisma, RelationType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BuildingsService } from '../buildings/buildings.service.js';
-import type { FeeScope, PaymentSettingsDto } from './payments.dto.js';
+import type { FeeScope, PayDto, PaymentSettingsDto } from './payments.dto.js';
 
 /** Testing only: `PAYMENTS_PERIOD_MINUTES=5` (set in docker-compose.override.yml) makes a "month" last 5 minutes. */
 const testPeriodMinutes = () => Number(process.env.PAYMENTS_PERIOD_MINUTES) || 0;
@@ -57,6 +58,7 @@ function logRow(row: Prisma.PaymentGetPayload<{ include: typeof LOG_INCLUDE }>) 
     period: monthKey(row.period),
     apartmentNumber: row.apartmentNumber,
     amount: row.amount,
+    paidAmount: row.paidAmount,
     status: row.status,
     paidAt: row.paidAt,
     paidBy: row.paidBy,
@@ -66,10 +68,23 @@ function logRow(row: Prisma.PaymentGetPayload<{ include: typeof LOG_INCLUDE }>) 
   };
 }
 
+const owedOf = (r: { amount: number; paidAmount: number }) => Math.max(0, r.amount - r.paidAmount);
+const newReference = () => 'BLD-' + randomBytes(5).toString('hex').toUpperCase();
+type Db = Prisma.TransactionClient;
+
+/** Who and how a payment was confirmed. */
+interface Confirm {
+  paidById: string | null;
+  confirmedById: string | null;
+  confirmation: PaymentConfirmation;
+  method: PaymentMethod;
+}
+
 /**
  * Monthly fees (demo). The standing fee lives on `apartments.monthly_payment` (or the building's
  * default fee); opening a month copies it into one `payments` row per apartment — a permanent log:
- * no undo, no partial payments. A month opens by management's click, or by itself on the
+ * no undo. A charge can be part paid (`paid_amount`); every payment received is a `payment_transactions`
+ * row (the receipt and the history) that says which charges it paid, so one payment can cover several months. A month opens by management's click, or by itself on the
  * building's open day ("automatic": the first time anyone looks on or after it, no scheduler).
  * "Paying" is fake: it just marks the row paid. A real provider would replace `pay` and fill
  * `provider` / `external_ref` / `status` (`confirmation = automatic`).
@@ -140,7 +155,46 @@ export class PaymentsService {
     return this.buildOverview(buildingId, settings);
   }
 
-  /** Marks one apartment's charge for the current month paid (`single`). Final: there is no undo. */
+  /**
+   * Records a payment received for an apartment: pays `allocations` (charge id + amount, already checked) in one
+   * transaction row, and marks each charge paid once it is covered. Returns the receipt.
+   */
+  private async record(db: Db, buildingId: string, apartment: { id: number | null; number: number }, allocations: { row: Payment; amount: number }[], who: Confirm) {
+    const total = allocations.reduce((sum, a) => sum + a.amount, 0);
+    const now = new Date();
+    const tx = await db.paymentTransaction.create({
+      data: {
+        buildingId,
+        apartmentId: apartment.id,
+        apartmentNumber: apartment.number,
+        amount: total,
+        method: who.method,
+        reference: newReference(),
+        paidById: who.paidById,
+        confirmedById: who.confirmedById,
+        confirmation: who.confirmation,
+        items: { create: allocations.map((a) => ({ paymentId: a.row.id, amount: a.amount })) },
+      },
+    });
+    for (const { row, amount } of allocations) {
+      const paidAmount = row.paidAmount + amount;
+      const done = paidAmount >= row.amount;
+      await db.payment.update({
+        where: { id: row.id },
+        data: {
+          paidAmount,
+          ...(done ? { status: 'paid' as const, paidAt: now } : {}),
+          paidById: who.paidById,
+          confirmedById: who.confirmedById,
+          confirmation: who.confirmation,
+          method: who.method,
+        },
+      });
+    }
+    return { id: tx.id, reference: tx.reference, amount: total, createdAt: tx.createdAt, months: allocations.map((a) => monthKey(a.row.period)) };
+  }
+
+  /** Marks one apartment's charge for the current month paid in full (`single`): pays what is still owed. Final: there is no undo. */
   async markPaid(cognitoSub: string, buildingId: string, apartmentId: number, method?: PaymentMethod) {
     const manager = await this.buildingsService.requireManager(cognitoSub, buildingId);
     const settings = await this.settings(buildingId);
@@ -149,23 +203,20 @@ export class PaymentsService {
       include: { apartment: { include: RESIDENTS_INCLUDE } },
     });
     if (!row) throw new BadRequestException('Open this month first');
-    if (row.status === 'unpaid') {
-      await this.prisma.payment.updateMany({
-        where: { id: row.id, status: 'unpaid' },
-        data: {
-          status: 'paid',
-          paidAt: new Date(),
+    if (row.status === 'unpaid' && owedOf(row) > 0) {
+      await this.prisma.$transaction((db) =>
+        this.record(db, buildingId, { id: apartmentId, number: row.apartmentNumber }, [{ row, amount: owedOf(row) }], {
           paidById: payerOf(row.apartment)?.id ?? null,
           confirmedById: manager.id,
           confirmation: 'single',
           method: method ?? row.apartment?.paymentMethod ?? settings?.defaultMethod ?? FALLBACK_METHOD,
-        },
-      });
+        }),
+      );
     }
     return this.buildOverview(buildingId, settings);
   }
 
-  /** "Mark all": every unpaid charge of the current month, each with its apartment's own method (`bulk`). */
+  /** "Mark all": the rest of every unpaid charge of the current month, each as its own payment (`bulk`). */
   async markAllPaid(cognitoSub: string, buildingId: string) {
     const manager = await this.buildingsService.requireManager(cognitoSub, buildingId);
     const settings = await this.settings(buildingId);
@@ -177,29 +228,24 @@ export class PaymentsService {
     if (rows.length === 0 && !(await this.prisma.payment.count({ where: { buildingId, period } }))) {
       throw new BadRequestException('Open this month first');
     }
-    const paidAt = new Date();
-    await this.prisma.$transaction(
-      rows.map((row) =>
-        this.prisma.payment.updateMany({
-          where: { id: row.id, status: 'unpaid' },
-          data: {
-            status: 'paid',
-            paidAt,
-            paidById: payerOf(row.apartment)?.id ?? null,
-            confirmedById: manager.id,
-            confirmation: 'bulk',
-            method: row.apartment?.paymentMethod ?? settings?.defaultMethod ?? FALLBACK_METHOD,
-          },
-        }),
-      ),
-    );
+    await this.prisma.$transaction(async (db) => {
+      for (const row of rows) {
+        if (owedOf(row) <= 0) continue;
+        await this.record(db, buildingId, { id: row.apartmentId, number: row.apartmentNumber }, [{ row, amount: owedOf(row) }], {
+          paidById: payerOf(row.apartment)?.id ?? null,
+          confirmedById: manager.id,
+          confirmation: 'bulk',
+          method: row.apartment?.paymentMethod ?? settings?.defaultMethod ?? FALLBACK_METHOD,
+        });
+      }
+    });
     return this.buildOverview(buildingId, settings);
   }
 
   /**
    * Changes an apartment's fee. `permanent` updates the standing fee (future months copy it) and
-   * this month's charge if it is still unpaid; `once` changes only this month's unpaid charge.
-   * A paid charge and past months never change.
+   * this month's charge if it is not paid yet; `once` changes only this month's unpaid charge.
+   * A paid charge and past months never change, and a charge cannot go below what was already paid on it.
    */
   async changeFee(cognitoSub: string, buildingId: string, apartmentId: number, amount: number, scope: FeeScope) {
     await this.buildingsService.requireManager(cognitoSub, buildingId);
@@ -212,6 +258,7 @@ export class PaymentsService {
       if (!row) throw new BadRequestException('Open this month first');
       if (row.status !== 'unpaid') throw new ConflictException('This month is already paid');
     }
+    if (row && row.status === 'unpaid' && amount < row.paidAmount) throw new ConflictException('Part of this month is already paid: the fee cannot be lower than that');
 
     await this.prisma.$transaction([
       ...(scope === 'permanent'
@@ -223,6 +270,25 @@ export class PaymentsService {
       }),
     ]);
     return this.buildOverview(buildingId, await this.settings(buildingId));
+  }
+
+  /**
+   * "Remind unpaid": a notification for the payer of every apartment that has not paid this month.
+   * Nothing is sent outside the app; the apps read the notifications. Returns how many were written.
+   */
+  async remind(cognitoSub: string, buildingId: string) {
+    await this.buildingsService.requireManager(cognitoSub, buildingId);
+    const rows = await this.prisma.payment.findMany({
+      where: { buildingId, period: currentPeriod(), status: 'unpaid' },
+      include: { apartment: { include: RESIDENTS_INCLUDE } },
+    });
+    const data = rows.flatMap((row) => {
+      const payer = payerOf(row.apartment);
+      if (!payer) return [];
+      return [{ userId: payer.id, buildingId, kind: 'payment_reminder' as const, text: `Apartment ${row.apartmentNumber}: ${owedOf(row)} still to pay for ${monthKey(row.period)}` }];
+    });
+    if (data.length) await this.prisma.notification.createMany({ data });
+    return { count: data.length };
   }
 
   /** Every payment in the building, newest month first (the log window filters it). */
@@ -245,7 +311,10 @@ export class PaymentsService {
     ]);
     const byApartment = new Map(rows.map((r) => [r.apartmentId, r]));
     const goal = rows.reduce((sum, r) => sum + r.amount, 0);
-    const collected = rows.filter((r) => r.status === 'paid').reduce((sum, r) => sum + r.amount, 0);
+    const collected = rows.reduce((sum, r) => sum + Math.min(r.paidAmount, r.amount), 0);
+    // What apartments still owe from months before this one.
+    const past = await this.prisma.payment.findMany({ where: { buildingId, period: { lt: period }, status: 'unpaid' } });
+    const debtOf = (apartmentId: number) => past.filter((r) => r.apartmentId === apartmentId).reduce((sum, r) => sum + owedOf(r), 0);
     const list = apartments.map((a) => {
       const row = byApartment.get(a.id);
       return {
@@ -259,11 +328,13 @@ export class PaymentsService {
         payer: payerOf(a),
         residents: a.residents.map((r) => ({ userId: r.userId, name: r.user.name, relationType: r.relationType })),
         // null = the month has no charge for this apartment yet.
-        payment: row ? { amount: row.amount, status: row.status, paidAt: row.paidAt, method: row.method } : null,
+        payment: row ? { amount: row.amount, paidAmount: row.paidAmount, status: row.status, paidAt: row.paidAt, method: row.method } : null,
+        debt: debtOf(a.id),
       };
     });
     return {
       month: monthKey(period),
+      debtTotal: list.reduce((sum, a) => sum + a.debt, 0),
       // null = not set up yet: the tile asks management to set payments up.
       settings: settings && {
         openMode: settings.openMode,
@@ -322,13 +393,16 @@ export class PaymentsService {
           canChoosePayer: l.relationType === 'owner',
           residents: l.apartment.residents.map((r) => ({ userId: r.userId, name: r.user.name, relationType: r.relationType })),
           // null = management hasn't opened this month yet.
-          payment: row ? { amount: row.amount, status: row.status, paidAt: row.paidAt, method: row.method } : null,
+          payment: row ? { amount: row.amount, paidAmount: row.paidAmount, status: row.status, paidAt: row.paidAt, method: row.method } : null,
+          // Owed from months before this one (only since they were linked to the apartment).
+          debt: rows.filter((r) => r.apartmentId === l.apartmentId && r.status === 'unpaid' && r.period.getTime() < period.getTime() && r.period.getTime() >= (since.get(l.apartmentId) ?? Infinity)).reduce((sum, r) => sum + owedOf(r), 0),
         };
       }),
       history: rows
         .filter((r) => r.period.getTime() < period.getTime() && r.period.getTime() >= (since.get(r.apartmentId!) ?? Infinity))
         .slice(0, 36)
-        .map((r) => ({ period: monthKey(r.period), apartmentNumber: r.apartmentNumber, amount: r.amount, status: r.status, paidAt: r.paidAt })),
+        .map((r) => ({ period: monthKey(r.period), apartmentNumber: r.apartmentNumber, amount: r.amount, paidAmount: r.paidAmount, status: r.status, paidAt: r.paidAt })),
+      transactions: await this.transactionsFor(buildingId, links.map((l) => ({ apartmentId: l.apartmentId, since: l.linkedAt }))),
     };
   }
 
@@ -359,8 +433,12 @@ export class PaymentsService {
     return this.mine(cognitoSub, buildingId);
   }
 
-  /** Demo "Pay": counts instantly (`self`). Only the apartment's payer, and only this month's charge. */
-  async pay(cognitoSub: string, buildingId: string, apartmentId: number) {
+  /**
+   * Demo "Pay": counts instantly (`self`). Only the apartment's payer. Pays the owed months the payer picks
+   * (`periods`, default: everything owed), oldest first, whole or part: `amount` defaults to all of it.
+   * Returns the member's payments view plus the receipt.
+   */
+  async pay(cognitoSub: string, buildingId: string, apartmentId: number, dto: PayDto = {}) {
     const user = await this.buildingsService.requireMember(cognitoSub, buildingId);
     const settings = await this.settings(buildingId);
     const link = await this.prisma.apartmentResident.findFirst({
@@ -369,19 +447,83 @@ export class PaymentsService {
     });
     if (!link) throw new ForbiddenException('This is not your apartment');
     if (payerOf(link.apartment)?.id !== user.id) throw new ForbiddenException("Only the apartment's payer can pay");
-    const row = await this.prisma.payment.findFirst({ where: { buildingId, apartmentId, period: currentPeriod() } });
-    if (!row) throw new BadRequestException('Management has not opened this month yet');
-    await this.prisma.payment.updateMany({
-      where: { id: row.id, status: 'unpaid' },
-      data: {
-        status: 'paid',
-        paidAt: new Date(),
+    const current = currentPeriod();
+    const open = await this.prisma.payment.findMany({
+      where: { buildingId, apartmentId, status: 'unpaid', period: { gte: currentPeriod(link.linkedAt), lte: current } },
+      orderBy: { period: 'asc' },
+    });
+    if (open.length === 0) throw new BadRequestException('Nothing to pay');
+    const picked = dto.periods?.length ? open.filter((r) => dto.periods!.includes(monthKey(r.period))) : open;
+    if (dto.periods?.length && picked.length !== new Set(dto.periods).size) throw new BadRequestException('One of these months is not open for payment');
+    const owed = picked.reduce((sum, r) => sum + owedOf(r), 0);
+    const amount = dto.amount ?? owed;
+    if (amount < 1 || amount > owed) throw new BadRequestException(`Pay between 1 and ${owed}`);
+    const allocations: { row: Payment; amount: number }[] = [];
+    let left = amount;
+    for (const row of picked) {
+      if (left <= 0) break;
+      const part = Math.min(left, owedOf(row));
+      allocations.push({ row, amount: part });
+      left -= part;
+    }
+    const receipt = await this.prisma.$transaction((db) =>
+      this.record(db, buildingId, { id: apartmentId, number: link.apartment.number }, allocations, {
         paidById: user.id,
         confirmedById: user.id,
         confirmation: 'self',
         method: link.apartment.paymentMethod ?? settings?.defaultMethod ?? FALLBACK_METHOD,
-      },
+      }),
+    );
+    return { ...(await this.mine(cognitoSub, buildingId)), receipt };
+  }
+
+  // ---- Balance and history ----
+
+  /** Payments received, newest first, for the given apartments (each from `since` on) or the whole building. */
+  private async transactionsFor(buildingId: string, only?: { apartmentId: number; since: Date }[]) {
+    const rows = await this.prisma.paymentTransaction.findMany({
+      where: { buildingId, ...(only ? { OR: only.map((o) => ({ apartmentId: o.apartmentId, createdAt: { gte: currentPeriod(o.since) } })) } : {}) },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+      include: { items: { include: { payment: { select: { period: true } } } }, paidBy: { select: { id: true, name: true } }, confirmedBy: { select: { id: true, name: true } } },
     });
-    return this.mine(cognitoSub, buildingId);
+    return rows.map((t) => ({
+      id: t.id,
+      reference: t.reference,
+      apartmentNumber: t.apartmentNumber,
+      amount: t.amount,
+      method: t.method,
+      createdAt: t.createdAt,
+      paidBy: t.paidBy,
+      confirmedBy: t.confirmedBy,
+      confirmation: t.confirmation,
+      months: t.items.map((i) => ({ period: monthKey(i.payment.period), amount: i.amount })).sort((a, b) => a.period.localeCompare(b.period)),
+    }));
+  }
+
+  /** Management: every payment received in the building. */
+  async transactions(cognitoSub: string, buildingId: string) {
+    await this.buildingsService.requireManager(cognitoSub, buildingId);
+    return this.transactionsFor(buildingId);
+  }
+
+  /** Management: who owes what from months before this one (the balance). */
+  async balance(cognitoSub: string, buildingId: string) {
+    await this.buildingsService.requireManager(cognitoSub, buildingId);
+    const rows = await this.prisma.payment.findMany({
+      where: { buildingId, status: 'unpaid', period: { lt: currentPeriod() } },
+      orderBy: [{ apartmentNumber: 'asc' }, { period: 'asc' }],
+      include: { apartment: { include: RESIDENTS_INCLUDE } },
+    });
+    const byApartment = new Map<number, typeof rows>();
+    for (const r of rows) byApartment.set(r.apartmentNumber, [...(byApartment.get(r.apartmentNumber) ?? []), r]);
+    const debtors = [...byApartment.entries()].map(([number, list]) => ({
+      apartmentNumber: number,
+      apartmentId: list[0].apartmentId,
+      payer: payerOf(list[0].apartment),
+      debt: list.reduce((sum, r) => sum + owedOf(r), 0),
+      months: list.map((r) => ({ period: monthKey(r.period), amount: r.amount, paidAmount: r.paidAmount })),
+    }));
+    return { debtTotal: debtors.reduce((sum, d) => sum + d.debt, 0), debtors };
   }
 }

@@ -95,11 +95,11 @@ const PLAYGROUND_ROLES: { user: number; role: 'committee_head' | 'management_com
   { user: 5, role: 'resident' }, // Tamar: renter in apt 3
   { user: 6, role: 'management_company' }, // Omer: management company, no apartment
 ];
-const PLAYGROUND_APARTMENTS: { number: number; floor: number; fee: number | null; method: 'card' | 'cash' | 'transfer' | 'bit_paybox' | null; residents: { user: number; relation: 'owner' | 'tenant' }[] }[] = [
+const PLAYGROUND_APARTMENTS: { number: number; floor: number; fee: number | null; method: 'card' | null; residents: { user: number; relation: 'owner' | 'tenant' }[] }[] = [
   { number: 1, floor: 1, fee: null, method: null, residents: [{ user: 1, relation: 'owner' }] },
-  { number: 2, floor: 1, fee: 450, method: 'bit_paybox', residents: [{ user: 2, relation: 'owner' }, { user: 3, relation: 'tenant' }] },
-  { number: 3, floor: 2, fee: null, method: 'cash', residents: [{ user: 4, relation: 'owner' }, { user: 5, relation: 'tenant' }] },
-  { number: 4, floor: 3, fee: 600, method: 'transfer', residents: [{ user: 4, relation: 'owner' }] },
+  { number: 2, floor: 1, fee: 450, method: 'card', residents: [{ user: 2, relation: 'owner' }, { user: 3, relation: 'tenant' }] },
+  { number: 3, floor: 2, fee: null, method: null, residents: [{ user: 4, relation: 'owner' }, { user: 5, relation: 'tenant' }] },
+  { number: 4, floor: 3, fee: 600, method: 'card', residents: [{ user: 4, relation: 'owner' }] },
 ];
 // The only mock admin (dev only): Claude's account for testing the admin console. No other mock user is an admin.
 const DEV_ADMIN = { id: mockId(11), cognitoSub: 'mock-user-11', name: 'claudeAdminTesting', email: 'claude-admin@buildy.test' };

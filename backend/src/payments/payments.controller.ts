@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
 import { PaymentsService } from './payments.service.js';
-import { ChangeFeeDto, MarkPaidDto, PaymentSettingsDto, SetPayerDto } from './payments.dto.js';
+import { ChangeFeeDto, MarkPaidDto, PayDto, PaymentSettingsDto, SetPayerDto } from './payments.dto.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { AuthUser } from '../auth/auth-user.type.js';
 
@@ -26,6 +26,24 @@ export class PaymentsManageController {
   @Get('log')
   log(@CurrentUser() user: AuthUser, @Param('buildingId', ParseUUIDPipe) buildingId: string) {
     return this.paymentsService.buildingLog(user.cognitoSub, buildingId);
+  }
+
+  /** Writes a reminder for every payer who has not paid this month. */
+  @Post('remind')
+  remind(@CurrentUser() user: AuthUser, @Param('buildingId', ParseUUIDPipe) buildingId: string) {
+    return this.paymentsService.remind(user.cognitoSub, buildingId);
+  }
+
+  /** Who owes what from earlier months. */
+  @Get('balance')
+  balance(@CurrentUser() user: AuthUser, @Param('buildingId', ParseUUIDPipe) buildingId: string) {
+    return this.paymentsService.balance(user.cognitoSub, buildingId);
+  }
+
+  /** Every payment received (the receipts). */
+  @Get('transactions')
+  transactions(@CurrentUser() user: AuthUser, @Param('buildingId', ParseUUIDPipe) buildingId: string) {
+    return this.paymentsService.transactions(user.cognitoSub, buildingId);
   }
 
   @Post('open')
@@ -95,7 +113,8 @@ export class PaymentsController {
     @CurrentUser() user: AuthUser,
     @Param('buildingId', ParseUUIDPipe) buildingId: string,
     @Param('apartmentId', ParseIntPipe) apartmentId: number,
+    @Body() dto: PayDto,
   ) {
-    return this.paymentsService.pay(user.cognitoSub, buildingId, apartmentId);
+    return this.paymentsService.pay(user.cognitoSub, buildingId, apartmentId, dto);
   }
 }

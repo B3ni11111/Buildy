@@ -3,12 +3,21 @@
 //
 //   docker compose exec backend npm run admin:grant -- someone@example.com
 //   docker compose exec backend npm run admin:grant -- someone@example.com --revoke
+//
+// On AWS the database is private, so the migrate Lambda runs this for you: POST {"grantAdmin":"someone@example.com"}
+// (add "revoke":true to take it back). See src/migrate-server.ts.
 import 'dotenv/config';
+import { readFileSync } from 'node:fs';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 
+// On AWS, DB_SSL_CA points at the RDS CA bundle; locally it is unset.
+const caPath = process.env.DB_SSL_CA;
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+  adapter: new PrismaPg({
+    connectionString: process.env.DATABASE_URL,
+    ...(caPath ? { ssl: { ca: readFileSync(caPath, 'utf8') } } : {}),
+  }),
 });
 
 async function main() {

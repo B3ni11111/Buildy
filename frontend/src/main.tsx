@@ -1,19 +1,7 @@
-import React from 'react'
-import ReactDOM from 'react-dom/client'
-import App from './App.tsx'
-import { AuthProvider } from './context/AuthContext'
-import { LanguageProvider } from './i18n/LanguageContext'
-import { ColorModeProvider } from './context/ColorModeContext'
-import './index.css'
+import { createRoot } from 'react-dom/client';
+import './legacy/early.js';   // theme, time of day and colour helpers: must run before the first paint
+import './styles/prototype.css';
+import './styles/web.css';
+import App from './App';
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ColorModeProvider>
-      <LanguageProvider>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
-      </LanguageProvider>
-    </ColorModeProvider>
-  </React.StrictMode>,
-)
+createRoot(document.getElementById('root')!).render(<App />);
