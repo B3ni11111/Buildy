@@ -16,7 +16,7 @@ services:
     build:
       target: build
     # `prisma generate` first: migrate deploy doesn't refresh the client, and a stale one crashes the seed.
-    command: sh -c "npx prisma generate && npx prisma migrate deploy && npx prisma db seed && npm run start:dev"
+    command: sh -c "npx prisma generate && npx prisma migrate deploy && npx prisma db seed && npx tsx prisma/seed-demo.ts && npm run start:dev"
     environment:
       # Windows -> container bind mounts don't deliver file-change events; poll instead.
       TSC_WATCHFILE: DynamicPriorityPolling

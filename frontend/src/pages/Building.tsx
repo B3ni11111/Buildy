@@ -53,6 +53,7 @@ export default function Building() {
             </div>))}
         </div>
         <button className="more-link only-narrow" type="button" onClick={() => go('residents')}>{`All ${people.length} residents`}{I.right}</button>
+        <button className="more-link only-phone" type="button" onClick={() => go('people')}>{head ? 'Manage people' : 'My apartment'}{I.right}</button>
       </div>
     </section>
   );

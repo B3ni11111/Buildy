@@ -5,25 +5,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { BuildingsService } from '../buildings/buildings.service.js';
 import type { FeeScope, PayDto, PaymentSettingsDto } from './payments.dto.js';
 
-/** Testing only: `PAYMENTS_PERIOD_MINUTES=5` (set in docker-compose.override.yml) makes a "month" last 5 minutes. */
-const testPeriodMinutes = () => Number(process.env.PAYMENTS_PERIOD_MINUTES) || 0;
-
-function israelDate(now: Date) {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
-  const get = (type: string) => Number(parts.find((p) => p.type === type)!.value);
-  return { year: get('year'), month: get('month'), day: get('day') };
-}
-
-/** Start of the period containing `now`: the first day of the month in Israel (as UTC midnight), or the test slot. */
-export function currentPeriod(now = new Date()): Date {
-  const minutes = testPeriodMinutes();
-  if (minutes > 0) {
-    const ms = minutes * 60_000;
-    return new Date(Math.floor(now.getTime() / ms) * ms);
-  }
-  const { year, month } = israelDate(now);
-  return new Date(Date.UTC(year, month - 1, 1));
-}
+import { currentPeriod, israelDate, testPeriodMinutes } from './period.js';
+export { currentPeriod };
 
 /** "YYYY-MM", or the full ISO time in test mode (so the app can show the slot's time). */
 const monthKey = (period: Date) => (testPeriodMinutes() > 0 ? period.toISOString() : period.toISOString().slice(0, 7));

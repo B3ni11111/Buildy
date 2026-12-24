@@ -7,6 +7,7 @@ import { effectiveAdmin, viewedRole } from '../auth/request-context.js';
 import { ApartmentEntryDto, ResidentEntryDto, SetApartmentsDto, UpdateBuildingDetailsDto } from './dto/manage.dto.js';
 import type { ContactLinkDto, CreateBuildingDto } from '../admin/dto/building.dto.js';
 import { normalizeContactLink } from './contact-links.js';
+import { isFakeSub } from './demo-content.js';
 
 const BUILDING_SUMMARY_SELECT = {
   id: true,
@@ -54,7 +55,7 @@ export class BuildingsService {
   }
 
   /** Full view of a building for one of its members: details, their role and apartments. */
-  private async detail(buildingId: string, viewer: { id: string; isAdmin: boolean }) {
+  async detail(buildingId: string, viewer: { id: string; isAdmin: boolean }) {
     const userId = viewer.id;
     const isAdmin = effectiveAdmin(viewer);
     const building = await this.prisma.building.findUniqueOrThrow({
@@ -63,6 +64,8 @@ export class BuildingsService {
         ...BUILDING_SUMMARY_SELECT,
         description: true,
         entryCode: true,
+        isDemo: true,
+        demoResetAt: true,
         contactLinks: { select: { id: true, type: true, link: true }, orderBy: { id: 'asc' } },
         _count: { select: { members: true } },
         roles: { where: { userId }, select: { role: true } },
@@ -162,6 +165,7 @@ export class BuildingsService {
   /** Building management adds residents by their user IDs, each with their apartments — all or nothing. */
   async addMembers(cognitoSub: string, buildingId: string, residents: ResidentEntryDto[]) {
     await this.requireManager(cognitoSub, buildingId);
+    await this.forbidInDemo(buildingId);
     await this.prisma.$transaction((tx) => this.insertResidents(tx, buildingId, residents));
     return { ok: true, added: residents.length };
   }
@@ -302,6 +306,7 @@ export class BuildingsService {
   /** Replaces a member's apartments in this building (technical info). */
   async setApartments(cognitoSub: string, buildingId: string, userId: string, dto: SetApartmentsDto) {
     await this.requireManager(cognitoSub, buildingId);
+    await this.guardDemoTarget(buildingId, userId);
     await this.requireMembership(buildingId, userId);
     await this.prisma.$transaction(async (tx) => {
       // Apartments they keep keep their link date, so they don't lose their own payment history.
@@ -319,6 +324,7 @@ export class BuildingsService {
   /** Remove (management can add them again) or block (can't be added again until unblocked). */
   async removeMember(cognitoSub: string, buildingId: string, userId: string, block: boolean) {
     const manager = await this.requireManager(cognitoSub, buildingId);
+    await this.guardDemoTarget(buildingId, userId);
     await this.requireCanActOn(manager, buildingId, userId);
     const removed = await this.removeFromBuilding(buildingId, userId);
     if (!removed && !block) throw new NotFoundException('Not a member of this building');
@@ -362,6 +368,7 @@ export class BuildingsService {
   /** Description and door code — name/address/city stay admin-only. */
   async updateDetails(cognitoSub: string, buildingId: string, dto: UpdateBuildingDetailsDto) {
     const manager = await this.requireManager(cognitoSub, buildingId);
+    await this.forbidInDemo(buildingId, "The demo building's details stay as they are");
     await this.prisma.building.update({ where: { id: buildingId }, data: dto });
     const isMember = await this.prisma.buildingUser.count({ where: { buildingId, userId: manager.id } });
     return isMember ? this.detail(buildingId, manager) : { ok: true };
@@ -370,6 +377,7 @@ export class BuildingsService {
   /** Building management adds a contact link (WhatsApp group, phone, email) to their building. */
   async addContactLink(cognitoSub: string, buildingId: string, dto: ContactLinkDto) {
     await this.requireManager(cognitoSub, buildingId);
+    await this.forbidInDemo(buildingId, "Contact links can't be added in the demo building");
     return this.prisma.contactLink.create({
       data: { ...normalizeContactLink(dto), buildingId },
       select: { id: true, type: true, link: true },
@@ -420,6 +428,20 @@ export class BuildingsService {
       where: { userId: user.id, buildingId, role: { in: MANAGEMENT_ROLES } },
     });
     return count > 0;
+  }
+
+  /** Things nobody may do in the open demo building (add real people, edit what every visitor sees). */
+  private async forbidInDemo(buildingId: string, message = "Real people can't be added to the demo building") {
+    const b = await this.prisma.building.findUnique({ where: { id: buildingId }, select: { isDemo: true } });
+    if (b?.isDemo) throw new ForbiddenException(message);
+  }
+
+  /** In the demo building a visitor may change the pretend neighbours (the reset puts them back), never another visitor. */
+  private async guardDemoTarget(buildingId: string, userId: string) {
+    const b = await this.prisma.building.findUnique({ where: { id: buildingId }, select: { isDemo: true } });
+    if (!b?.isDemo) return;
+    const target = await this.prisma.user.findUnique({ where: { id: userId }, select: { cognitoSub: true } });
+    if (!isFakeSub(target?.cognitoSub)) throw new ForbiddenException('In the demo building you can change the pretend neighbours, not other visitors');
   }
 
   private async requireMembership(buildingId: string, userId: string) {

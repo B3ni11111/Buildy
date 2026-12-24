@@ -265,6 +265,8 @@ The official list of Israeli cities and settlements (1,316 rows) from the Centra
 | `entry_code` | text, optional | Door code — text so leading zeros survive ("0821"). Building management can edit. |
 | `description` | text, optional | Building management can edit. |
 | `floors` | smallint, default 3 | Floors above the street (1-8); only drives the 3D building in the app. Building management can edit. |
+| `is_demo` | boolean, default false | The open recruiter building (at most one). Anyone signed in can join it; its content is wiped every 24 hours, its members stay. |
+| `demo_reset_at` | timestamp, optional | When the demo building was last reset (set on the first open, then every 24 hours). |
 | `created_at` | timestamp | |
 
 ### `users`

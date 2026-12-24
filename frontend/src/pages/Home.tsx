@@ -6,6 +6,7 @@ import { act } from '../backend';
 import { I, Kpi, Kpis, PageHead } from '../components/ui';
 import { ST } from './Issues';
 import { ext, useIsNew } from './Documents';
+import { ComingSoon, useDemo } from '../components/Demo';
 
 // Home is a summary of the state of the building: three figures, what needs attention, and what changed lately.
 // Nothing here repeats the menu: every row opens the thing it talks about.
@@ -19,6 +20,7 @@ interface Att { key: string; icon: ReactNode; title: string; sub: string; pill: 
 
 export default function Home() {
   const { state, role, go, show, mutate } = useApp();
+  const { here: demoHere } = useDemo();
   const isNew = useIsNew();
   if (!state) return <section className="view home-view" />;
   const head = role === 'head', C = state.cur, m = state.months[C], N = state.aptCount;
@@ -41,7 +43,8 @@ export default function Home() {
   // ---- what needs attention
   const att: Att[] = [];
   const attIssues = state.issues.filter((x: any) => (head ? x.st === 'open' : x.mine && (x.st === 'open' || x.st === 'progress'))).sort((a: any, b: any) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  if (head) {
+  // Money items only where payments work (the demo building); real buildings show payments as coming soon.
+  if (!demoHere) { /* nothing about fees */ } else if (head) {
     const unpaid = state.apts.length - m.paidCount;
     if (!m.opened) att.push({ key: 'closed', icon: I.clock, title: `${m.label} is not open yet`, sub: 'Open it so apartments start owing the fee', pill: 'To do', note: 'Monthly fees', go: () => go('money') });
     else if (unpaid > 0) att.push({ key: 'unpaid', icon: I.clock, title: `${plural(unpaid, 'apartment', 'apartments')} still unpaid`, sub: `${fmt(m.total - m.collected)} remaining for ${m.short}`, pill: 'Unpaid', note: 'Monthly fees', go: () => go('money') });
@@ -49,7 +52,7 @@ export default function Home() {
     const owed = state.months.filter((x: any) => owedMe(x) > 0).length, all = debtAll(state), pd = pastDebt(state);
     if (all > 0) att.push({ key: 'owe', icon: I.clock, title: `${plural(owed, 'month', 'months')} to pay`, sub: `${fmt(all)} in total`, pill: pd > 0 ? 'Overdue' : 'Due', note: 'Monthly fees', go: () => (payableAll(state) > 0 ? show('pay', { nonce: Date.now() }) : go('money')) });
   }
-  state.notes.filter((n: any) => !n.readAt).slice(0, 2).forEach((n: any) => att.push({ key: 'n' + n.id, icon: I.bell, title: 'Payment reminder', sub: n.text, pill: 'Reminder', note: ago(n.createdAt), go: async () => { try { await mutate(() => act.readNotes()); } catch { /* the page still opens */ } go('money'); } }));
+  if (demoHere) state.notes.filter((n: any) => !n.readAt).slice(0, 2).forEach((n: any) => att.push({ key: 'n' + n.id, icon: I.bell, title: 'Payment reminder', sub: n.text, pill: 'Reminder', note: ago(n.createdAt), go: async () => { try { await mutate(() => act.readNotes()); } catch { /* the page still opens */ } go('money'); } }));
   attIssues.forEach((x: any) => att.push({ key: 'i' + x.id, icon: I.issues, title: x.title, sub: `${x.where} · ${x.who}`, pill: ST[x.st][1], note: `Reported ${ago(x.createdAt)}`, go: () => show('issue', { id: x.id }) }));
   const shownAtt = att.slice(0, MAX_ATTENTION), hiddenAtt = att.length - shownAtt.length;
   const debt = head ? (state.balance?.debtSum ?? 0) : pastDebt(state);
@@ -67,7 +70,7 @@ export default function Home() {
     <section className="view home-view">
       <PageHead crumbs={[[state.building.name, 'home'], ['Home']]} title={greet} sub={`Your building at a glance · ${m.label}`} />
       <Kpis id="statsCard">
-        {money}
+        <ComingSoon compact>{money}</ComingSoon>
         <Kpi label="Active issues" value={issuesLive.length} sub={`${nOpen} open · ${nProg} in progress`} />
         <Kpi label="New documents" value={nNew} sub="Since your last visit" />
       </Kpis>
@@ -88,7 +91,7 @@ export default function Home() {
               : <div className="att-empty"><span className="tile-ic live">{I.checkBig}</span><span>All clear. New things that need you will show up here.</span></div>}
             {hiddenAtt > 0 && <button className="att-more" type="button" onClick={() => go('issues')}>{`${hiddenAtt} more in Issues`}{I.right}</button>}
           </div>
-          <div className="att-foot"><span>Past-month debt</span><b>{fmt(debt)}</b></div>
+          {demoHere && <div className="att-foot"><span>Past-month debt</span><b>{fmt(debt)}</b></div>}
         </div>
 
         <div className="activity" id="activityCard">

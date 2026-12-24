@@ -27,6 +27,7 @@ src/
 prisma/
   schema.prisma, migrations/, data/cities.json, grant-admin.ts
   seed.ts         local dev seed: cities + demo buildings + mock users (+ Dev Playground with DEV_LOGIN). Never on AWS.
+  seed-demo.ts    the open demo building with its fake neighbours (safe everywhere; run by compose and by the migrate Lambda). Sample PDFs go to S3 under buildings/demo-samples/.
   seed-cities.ts  cities only, insert-only; used by the migrate Lambda on AWS
 Dockerfile        build → slim image with the Lambda Web Adapter and the RDS CA bundle; CMD only starts the server
 ```
@@ -55,6 +56,8 @@ Dockerfile        build → slim image with the Lambda Web Adapter and the RDS C
 | `POST /buildings` | any | Create a building: `{ name, cityId, address, role: committee_head\|management_company, description?, entryCode?, contactLinks?, residents?: [{ userId, apartments }], payments?: { openMode: manual\|auto, openDay, defaultFee?, defaultMethod? } }`. The creator becomes a member with `role`; residents are added in the same transaction (all or nothing). 409 same address in the city, 404 unknown user ID. |
 | `POST /buildings/preview-users` | any | `{ ids: string[], buildingId? }` → `[{ userId, name, picture, isMe, alreadyMember, blocked }]` for the pasted IDs (unknown IDs are left out). `alreadyMember`/`blocked` are only filled with a `buildingId`, which needs management of it (403 otherwise). |
 | `POST /buildings/:id/leave` | member | Leave that building (membership, role, apartment links there). |
+| `GET /buildings/demo` | any | The open demo building (`{ id, name }`) or null; the rail shows a Demo button only when one exists. |
+| `POST /buildings/demo/join` | any | Body `{ role: "resident" | "committee_head" }`. Joins the demo building (or switches role there) with an own apartment numbered from 101. Returns the building like `/buildings/mine`. 404 if none. In that building adding real people, editing details and adding contact links is 403; removing, blocking or moving is allowed only for the pretend neighbours (`cognito_sub` starting with `demo-`). 24 hours after the last reset, whoever opens it next resets it: visitors stay, everything else goes back to the fake content in `src/buildings/demo-content.ts` (see `demo.service.ts`). |
 | `GET /buildings/:id/members` | member/admin | Members with role, picture and apartments (number, floor, owner/renter); management/admin also get `phone`, `isAdmin` and apartment size/fee/payment. Management first. |
 | `POST /buildings/:id/manage/members` | management/admin | Add residents by user ID, all or nothing: `{ residents: [{ userId, apartments: [{ number, relationType, floor?, sqrm?, paymentMethod? }] }] }` (1–200). 404 unknown IDs, 409 already members (body lists `userIds`), 403 blocked, 400 the same person twice. |
 | `PUT /buildings/:id/manage/members/:userId/apartments` | management/admin | `{ apartments: [...] }` — replaces the member's apartments there. |

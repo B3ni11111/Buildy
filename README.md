@@ -6,6 +6,12 @@ A web app for the residents of an apartment building: one place for the building
 
 This README explains what the app does and how it works. For decisions, gotchas and environment notes see [worklog](docs/worklog.md); for the API see [backend/README.md](backend/README.md); for the tables and the user hierarchy see [dataStructure](docs/dataStructure.md).
 
+## Demo building and payments
+
+- **Demo building:** any signed-in user can join a pretend, lived-in building, as a resident or as the committee head, to try everything without a building of their own. It has made-up neighbours, issues, documents and payment history. A floating label marks it as a demo, and what visitors add is cleared every 24 hours.
+- **Payments:** in real buildings they are marked **coming soon**; the demo building shows them working with pretend money. The plan for going public is to record payments only (residents pay the building directly, the committee writes it down).
+- **On a phone:** the narrow layout has a floating bottom bar (Home, Money, a green **+**, Issues, Documents), with the buildings, building info and settings on top.
+
 ## How it works for a user
 
 1. **Sign in with Google** (via AWS Cognito's hosted login page). Google always asks which account to use, and **signing out** ends the Cognito session too, so you can switch accounts. Returning users skip onboarding — it's only for brand-new accounts.

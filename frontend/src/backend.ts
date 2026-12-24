@@ -32,7 +32,7 @@ const ST_LABEL: Record<string, string> = { in_process: 'In progress', resolved: 
 // ---------------------------------------------------------------- buildings (the rail)
 export const mapBuilding = (b: Json) => ({
   id: b.id, name: b.name, address: b.address, city: b.city?.name ?? '', cityId: b.city?.id ?? null, floors: b.floors, doorCode: b.entryCode ?? '', description: b.description ?? '',
-  contacts: b.contactLinks ?? [], myRole: b.myRole, canManage: !!b.canManage, myApartments: b.myApartments ?? [], memberCount: b.memberCount,
+  contacts: b.contactLinks ?? [], isDemo: !!b.isDemo, demoResetAt: b.demoResetAt ?? null, myRole: b.myRole, canManage: !!b.canManage, myApartments: b.myApartments ?? [], memberCount: b.memberCount,
 });
 export async function loadBuildings(): Promise<Json[]> { return ((await http('GET', '/buildings/mine')) as Json[]).map(mapBuilding); }
 
@@ -160,6 +160,9 @@ export async function avatarUrl(userId: string): Promise<string> { try { return 
 const m = (b: string, p = '') => `/buildings/${b}/manage${p}`;
 const pm = (b: string, p = '') => `/buildings/${b}/manage/payments${p}`;
 export const act = {
+  // the open demo building (for recruiters): anyone signed in can join it
+  joinDemo: (role: 'resident' | 'committee_head') => http('POST', '/buildings/demo/join', { role }),
+  demoInfo: () => http('GET', '/buildings/demo') as Promise<{ id: string; name: string } | null>,
   // money (committee)
   openMonth: (b: string) => http('POST', pm(b, '/open')),
   markPaid: (b: string, aptId: number) => http('POST', pm(b, `/${aptId}/paid`), {}),

@@ -3,6 +3,7 @@ import { useApp } from '../store';
 import { FlowShell } from './FlowShell';
 import { PreferencesForm, ProfileForm } from './AccountSettings';
 import { I } from '../components/ui';
+import { DemoRolePicker } from '../components/Demo';
 
 // Home for someone who is in no building yet. Nobody joins by themselves: the committee adds people by this id.
 // Settings here are just the person's own: profile and preferences.
@@ -38,6 +39,8 @@ export default function NoBuilding() {
             <button className="tbtn tall" type="button" disabled={busy} onClick={check}>{busy ? 'Checking…' : 'Check again'}</button>
           </div>
           <div className="note-card"><b>How it works</b><span className="sub">The committee head or the management company adds you with this id, together with your apartment. Once they have, press Check again and your building appears here. Your id is not a secret, but it is yours: it is the only way to be added.</span></div>
+          <div className="note-card"><b>Just looking around?</b><span className="sub">See a demo building: pretend neighbours, pretend money, every feature working. Nothing in it is real, and what visitors add is cleared every 24 hours.</span>
+            <DemoRolePicker /></div>
           <div className="note-card"><b>Running a building yourself?</b><span className="sub">Create it in a few steps: its details, the first residents, and how fees are collected. You become its committee head or management company.</span>
             <button className="tbtn tall" type="button" onClick={() => startCreate()}>Create a building</button></div>
         </>)}

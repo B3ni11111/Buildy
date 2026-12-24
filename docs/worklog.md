@@ -194,3 +194,33 @@ Not part of the real app yet: a single HTML file with mock data, no server or da
 - Next: **apartment center** (the My apartments tile opens a placeholder `ApartmentCenter`; likely the payment log, documents, residents); **real payments** (provider, async `pending`/`failed`, receipts as expenses, reminders, audit log); **notifications** (email / WhatsApp / web push, unread badges); message replies and pinned notices; **document folders/categories**; **invite links / QR codes**; **deployment** (prod, CI/CD, presigned uploads); keep the HTTP permission-matrix tests as a real suite; bring the mobile redesign (themes, tour, Hebrew, money flows) into the real MUI frontend.
 - Policy: never push to production, only the `staging` branch.
 - Length limits (2026-11-20, against spam; mobile prototype, to be enforced on the server too): document name 30 characters, issue title 30, issue details 200 (also an issue update message 200; the details box grows with the text, no inner scroll). A small counter shows under each field and turns red at the limit.
+
+## 2026-11-21: new web app on AWS staging
+
+- Deployed: commit `21e21f1` (dark web frontend + payments/web migrations). Amplify built on push (job 8); backend via `RUN_MIGRATE=yes ./deploy-backend.sh staging`, both migrations applied. Old staging data kept; Google sign-in with the new `src/auth.ts` works.
+- Admin: the migrate Lambda accepts `{"grantAdmin":"email"}` (see `backend/src/migrate-server.ts`); benibar777@gmail.com is admin on staging.
+- Gotchas: Amplify's rewrite rule served `/rive.wasm` as index.html until `wasm|riv` were added in `build-infra/amplify.tf` (applied, then a new build to clear CloudFront). The AWS console shows empty lists unless the region is Ireland (eu-west-1).
+- Cloud test (browser + API): Home, Money (open month, mark paid, no undo by design), People (add by id, bad id error), create building (wizard), issues, documents upload + presigned S3 download, admin console, delete building, cold start about 3 s: all fine.
+- Bug found, fixed locally, NOT deployed: with "View as: Resident", the Admin console stayed on "Loading…" (the API got `X-View-As: resident` and answered 403 "Admins only"). `frontend/src/api.ts` no longer sends X-View-As on `/admin/*`.
+- Open observations: wizard resident step showed no row on Review for an added resident (not confirmed, may be my typing); "Opens by itself on day 1" but a new building's current month starts "not open yet"; city placeholder says "Tel Aviv" but the list is Hebrew only.
+
+## 2026-11-24: shutting Buildy down to free hosting, and the recruiter demo building
+
+- Decision (after the talk with Yaron): not going fully on Buildy. Keep everything, run it for ~$0: frontend to Vercel, database from RDS to Neon (project `icy-wind-03717132`, branch `production`; `neon.ts` + `.env` hold the links, `DATABASE_URL` pooled and `DATABASE_URL_UNPOOLED` for migrations), backend Lambda moved out of the VPC so the NAT gateway (~$39/month) and RDS can go. Staging data is not copied (test data); RDS keeps a final snapshot. Infra changes live in `../build-infra` (see its docs).
+- The backend needed no change for Neon: `DATABASE_URL` set directly skips the Secrets Manager lookup (`database-url.ts`).
+- **Recruiter demo building** (`buildings.is_demo`): `POST /buildings/demo/join` for any signed-in user (committee head + resident, own apartment). No scheduler: the first load or join after 24 hours claims the reset with one atomic UPDATE on `demo_reset_at` and wipes issues, docs (and their S3 files), payments, notifications, contact links, payment settings and apartment fees, then re-adds 3 sample issues by the permanent neighbour "Dana Levi" (`cognito_sub = demo-neighbour`). Members, roles and apartments stay; in that building adding, moving, removing and blocking members is refused. Created by `prisma/seed-demo.ts` (create-only, also run by the migrate Lambda). The frontend shows "Try the demo building" on the no-building page and a note on Home.
+- Tested on a throwaway Neon branch (deleted): join, idempotent re-join, two members, reset after a simulated 25 hours, 403 on removing a member.
+
+## Demo building and payments "coming soon" (2026-12-24)
+
+- Going public as a small portfolio product: real buildings show payments greyed out under a "coming soon" layer (`components/Demo.tsx` `ComingSoon`); fee items are hidden from Home. Spec: `docs/temporary/demo-building.md`.
+- The open demo building has every feature. Fake content (14 pretend neighbours in apartments 1-12, 3 past months + the current one of payments, issues, 4 sample PDFs) lives in `backend/src/buildings/demo-content.ts`, shared by the reset and `prisma/seed-demo.ts`. Fake users have `cognito_sub` starting with `demo-`.
+- Visitors join from the rail's Demo button (or the no-building screen), choosing resident or committee head; their apartments start at 101. A floating island and a "What is this?" dialog say it is pretend.
+- Gotchas: sample files must sit under `buildings/` (the local dev IAM user may only write there). The runtime image now copies `src/`, because migrate mode runs `seed-demo.ts` with tsx. Period helpers moved to `src/payments/period.ts` (no Nest imports) so the seed can use them. In local 5-minute test periods the demo's current "month" rolls over quickly and shows "not open yet" until someone opens Money.
+
+## Phone layout of the web app (2026-12-24)
+
+- Follows the mobile prototype (`buildy-mobile/prototype`): at 860px and below, `.sidenav` is a floating tab bar (CSS only, `order` by `data-nav`; `.nav-cta` is the raised green +; bar stays left-to-right in Hebrew). Building info and Settings are `.rail-tools` in the top bar; People opens from Building info.
+- The bar (z 15) and demo island (z 18) sit under dialogs (backdrop z 20).
+- The demo's 24h reset was checked locally by ageing `buildings.demo_reset_at`; it runs on the next request.
+- Payment tests are skipped by `npm test`: they need `TEST_DATABASE_URL` pointing at a throwaway database with all migrations.

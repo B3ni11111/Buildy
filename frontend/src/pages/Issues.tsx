@@ -36,7 +36,7 @@ export default function Issues() {
         {([['all', 'All'], ['open', 'Open'], ['progress', 'In progress'], ['closed', 'Resolved'], ['denied', 'Denied']] as const).map(([k, l]) => <button key={k} className="mtab" type="button" aria-pressed={f === k} onClick={() => setF(k)}>{`${l} ${cnt[k]}`}</button>)}
       </div>
       <div className="panel tcard">
-        <div className="tbl" style={{ '--tcols': 'minmax(0,1.7fr) minmax(0,1fr) 160px 110px 24px' } as any}>
+        <div className="tbl iss-tbl" style={{ '--tcols': 'minmax(0,1.7fr) minmax(0,1fr) 160px 110px 24px' } as any}>
           <div className="tbl-head"><span>Issue</span><span>Reported by</span><span>Status</span><span>Updated</span><span /></div>
           {rows.length ? rows.map((x) => (
             <button className="tbl-row click" type="button" key={x.id} onClick={() => show('issue', { id: x.id })}>

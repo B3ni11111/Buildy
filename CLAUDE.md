@@ -22,8 +22,9 @@ The core value is **trust and transparency** between neighbours and the people m
 
 Money roadmap (design every step so the next one fits without a rewrite):
 1. **Demo payments** (now): fixed fee per apartment, the head marks paid or "select all", resident has a fake instant Pay button. Real DB data, no real money.
-2. **Real payments**: a third-party provider (not chosen yet) confirms payments. Payment rows stay provider-neutral (provider, external reference, status).
-3. **Money out**: receipts and maintenance bills uploaded through Documents become expenses, so the budget turns into a real balance (money in vs money out).
+2. **Record-only** (decided 2026-12-24, for going public): residents pay the building directly (Bit/PayBox, transfer, cash), the head records it; Buildy never holds residents' money. In-app card payment shows as "coming soon".
+3. **Building's own provider** (later): each building connects its own payment provider account, money goes straight to the building, the provider confirms payments. Payment rows stay provider-neutral (provider, external reference, status).
+4. **Money out**: receipts and maintenance bills uploaded through Documents become expenses, so the budget turns into a real balance (money in vs money out).
 
 Details of the payments interview and open questions: `docs/temporary/payments.md`.
 
@@ -33,7 +34,7 @@ Vite + React 19 + TypeScript (not strict), plain CSS (`src/styles/prototype.css`
 - **Data layer:** `src/auth.ts` (Cognito Hosted UI + Google, silent refresh; dev "sign in as" mock users with `VITE_DEV_LOGIN`), `src/api.ts` (one `http()` with the token and the admin's `X-View-As`), `src/backend.ts` (reads the real endpoints and builds the one `state` object the pages draw: `people` = one row per person, `apts` = one row per apartment for the committee, `months` from the payments log, `myApts` for a resident; plus `act.*`, one function per change), `src/store.tsx` (session, building list, `refresh()`, `mutate(fn)`, routes and dialogs).
 - **Pages and flows:** `src/pages`, `src/components`, `src/flows` (sign-in, welcome, no building yet, create building). A person can have several apartments and an apartment an owner and a renter; People lists persons, Money lists apartments.
 - **Legacy islands** (`src/legacy`): 3D building, Rive upload/report animations, Hebrew translator, app tour. They find their markup by id; write UI text in English and add Hebrew to `translator.js` (`NEWD` / `NEWD2` blocks).
-- **Env:** `VITE_API_URL`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_SCOPE`, `VITE_DEV_LOGIN` (dev only). `npm run build` = `tsc --noEmit` + `vite build`; build tools sit in `dependencies` because Amplify installs with `--omit=dev`.
+- **Env:** `VITE_API_URL`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_SCOPE`, `VITE_DEV_LOGIN` (dev only), `VITE_CONTACT_EMAIL` (optional: the "tell us" link under payments coming soon; hidden while empty). `npm run build` = `tsc --noEmit` + `vite build`; build tools sit in `dependencies` because Amplify installs with `--omit=dev`.
 - **Admin-only controls:** View as, Demo answers (force a failed pay/upload/report screen), Admin console. Only committee head and resident are offered (management company later); card is the only payment method.
 
 ## Docs map

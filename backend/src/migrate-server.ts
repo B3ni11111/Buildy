@@ -69,6 +69,15 @@ ${r.error ?? ''}`);
         ok = cities.status === 0;
         report += `\n--- cities ---\nexit ${cities.status}\n${cities.stdout}\n${cities.stderr}\n${cities.error ?? ''}`;
       }
+      if (ok) {
+        // The open recruiter building (create-only; no mock users).
+        const demo = spawnSync('node_modules/.bin/tsx', ['prisma/seed-demo.ts'], {
+          env: { ...process.env, HOME: '/tmp' },
+          encoding: 'utf8',
+        });
+        ok = demo.status === 0;
+        report += `\n--- demo building ---\nexit ${demo.status}\n${demo.stdout}\n${demo.stderr}\n${demo.error ?? ''}`;
+      }
       res.writeHead(ok ? 200 : 500, { 'content-type': 'text/plain' });
       res.end(report);
     } catch (err) {

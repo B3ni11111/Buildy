@@ -13,6 +13,7 @@ import { BuildingEditModal, ConfirmModal } from './components/Dialogs';
 import { AnimationOverlay, CoinOverlay, ReportPage, Toast, UploadPage, useUploadBridge } from './components/Flows';
 import { PartDialog, PayDialog, TxDialog } from './components/MoneyPages';
 import Flows from './flows/Flows';
+import { DemoInfoModal, DemoIsland, DemoJoinModal } from './components/Demo';
 
 // The first slide spotlights Home things, so the tour overlay lives at the top level (the tour script drives it by id).
 function TourMarkup() {
@@ -29,7 +30,7 @@ function TourMarkup() {
   );
 }
 
-const DIALOGS = ['tx', 'part', 'pay', 'door', 'action', 'member', 'addres', 'bedit', 'confirm', 'istatus'];   // top first (Escape closes the top one)
+const DIALOGS = ['demojoin', 'demoinfo', 'tx', 'part', 'pay', 'door', 'action', 'member', 'addres', 'bedit', 'confirm', 'istatus'];   // top first (Escape closes the top one)
 const SECTIONS = ['home', 'money', 'issues', 'docs', 'people', 'settings', 'residents', 'building', 'admin'];
 
 function Shell() {
@@ -74,8 +75,9 @@ function Shell() {
           <DocPage /><IssuePage /><ResidentsPage />
         </div></main>
         <RightColumn />
+        <DemoIsland />
       </div>
-      <PayDialog /><PartDialog /><TxDialog /><DoorModal /><ActionModal /><MemberModal /><AddResidentsModal /><BuildingEditModal /><ConfirmModal /><IssueStatusModal />
+      <PayDialog /><PartDialog /><TxDialog /><DoorModal /><ActionModal /><MemberModal /><AddResidentsModal /><BuildingEditModal /><ConfirmModal /><IssueStatusModal /><DemoJoinModal /><DemoInfoModal />
       <UploadPage /><ReportPage /><AnimationOverlay /><CoinOverlay /><Toast /><TourMarkup />
       <Flows />
     </>

@@ -4,6 +4,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -103,4 +104,10 @@ export class PreviewUsersDto {
   @IsOptional()
   @IsUUID()
   buildingId?: string;
+}
+
+/** Joining the open demo building: which side the visitor wants to try. */
+export class JoinDemoDto {
+  @IsIn(['resident', 'committee_head'])
+  role!: 'resident' | 'committee_head';
 }

@@ -5,6 +5,7 @@ import { fdate, fmt, fshort } from '../format';
 import { debtAll, owedMe, pastDebt, payableAll } from '../money';
 import { I, Kpi, Kpis, PageHead, StatePill, Toggle } from '../components/ui';
 import { BalanceTab, CalcTab } from '../components/MoneyPages';
+import { ComingSoon } from '../components/Demo';
 import { PaymentSettingsForm, payValid, type PaySettings } from '../flows/Editors';
 
 const PER_PAGE = 6;
@@ -242,6 +243,7 @@ export default function Money() {
     <section className="view money-view">
       <PageHead compact crumbs={[[state.building.name, 'home'], ['Money']]} title="Money" sub="Track monthly fees and keep every apartment up to date."
         right={showMonth ? <MonthPicker months={state.months} at={Math.min(mi, state.months.length - 1)} set={setMi} /> : undefined} />
+      <ComingSoon>
       <div className="mtabs" role="tablist" aria-label="Money">
         {tabs.map(([k, l]) => <button key={k} className="mtab" type="button" role="tab" aria-current={tab === k ? 'page' : undefined} onClick={() => go(k ? 'money/' + k : 'money')}>{l}</button>)}
       </div>
@@ -250,6 +252,7 @@ export default function Money() {
       {tab === 'balance' && head && <BalanceTab />}
       {tab === 'calc' && head && <CalcTab />}
       {tab === 'setup' && head && <SetupTab />}
+      </ComingSoon>
     </section>
   );
 }

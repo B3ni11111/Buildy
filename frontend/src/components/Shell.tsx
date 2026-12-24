@@ -4,20 +4,26 @@ import { I, Modal, Page } from './ui';
 import { openReport } from '../pages/Issues';
 import { SettingsNav } from './Settings';
 import { DoorCode } from './DoorCode';
+import { DemoRailButton } from './Demo';
 
 export const initials = (name: string) => name.split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 const stripLabel = (name: string) => { const m = name.match(/^(\w)\w*\s+(\d+)/); return m ? m[1] + m[2] : name.slice(0, 3); };
 
 // The far-left rail: Buildy's house, then one square per building (the chosen one is green).
 export function BuildingStrip() {
-  const { buildings, bid, setBid, go, startCreate } = useApp();
+  const { buildings, bid, setBid, go, startCreate, section, sec } = useApp();
   return (
     <aside className="rail" aria-label="Buildings">
       <button className="rail-logo" type="button" aria-label="Home" onClick={() => go('home')}>{I.home}</button>
       <div className="rail-list">
         {buildings.map((b) => (
-          <button key={b.id} className={'rail-b' + (b.id === bid ? ' on' : '')} type="button" title={b.name + ' · ' + b.address} aria-label={b.name} aria-current={b.id === bid ? 'true' : undefined} onClick={() => setBid(b.id)}>{stripLabel(b.name)}</button>))}
+          <button key={b.id} className={'rail-b' + (b.isDemo ? ' demo' : '') + (b.id === bid ? ' on' : '')} type="button" title={b.name + ' · ' + b.address} aria-label={b.name} aria-current={b.id === bid ? 'true' : undefined} onClick={() => setBid(b.id)}>{b.isDemo ? 'Demo' : stripLabel(b.name)}</button>))}
+        <DemoRailButton />
         <button className="rail-b add" type="button" aria-label="Add a building" title="Add a building" onClick={() => startCreate()}>{I.plus}</button>
+      </div>
+      <div className="rail-tools">
+        <button className="rail-tool" type="button" aria-label="Building info" aria-current={section === 'building' ? 'page' : undefined} onClick={() => go('building')}>{I.building}</button>
+        <button className="rail-tool" type="button" aria-label="Settings" aria-current={sec === 'settings' ? 'page' : undefined} onClick={() => go('settings/profile')}>{I.settings}</button>
       </div>
     </aside>
   );

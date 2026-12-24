@@ -120,6 +120,15 @@ Built first, before real payments. Supersedes the parts above only for the demo.
   - `paid_by` now means the payer.
 - `payment_method` enum: `card`, `cash`, `transfer`, `bit_paybox`.
 
+## Going public: record-only first (2026-12-24)
+
+- Buildy never holds residents' money. Residents pay the building directly (Bit/PayBox, transfer, cash); the committee head records it as paid.
+- Card payment in the app stays visible as **"coming soon"**, not a working button.
+- Goal: a minimal working product to show recruiters. Leaning: the resident gets no Pay or "I paid" button, only amount due and status (the fake Pay button goes away).
+- Later step: each building connects its **own** payment provider account (Israeli providers such as Grow/Meshulam, PayPlus, Cardcom), money goes straight to the building, the provider's callback marks the payment `automatic`. Not chosen yet.
+- Buildy's own income is separate: a subscription the building pays (idea: about ₪2–3 per apartment per month). Needs a registered business (עוסק) and recurring billing. Not decided.
+- Cloud cost goal: drop the NAT gateway (≈ $39 of ≈ $57/month). Leaning: Lambda outside the VPC + Postgres on Neon. Not decided.
+
 ## Open (not decided)
 
 - Who decides owner vs renter pays the fee: building rule, per apartment, or a field the two choose in the app.

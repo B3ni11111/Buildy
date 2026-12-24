@@ -9,7 +9,10 @@
     'Noa Peretz': 'נועה פרץ', 'Ronit Avraham': 'רונית אברהם', 'Itai Bar': 'איתי בר', 'Shira Klein': 'שירה קליין',
     'Gil Amar': 'גיל עמר', 'Lior Dahan': 'ליאור דהן', 'Yael Segal': 'יעל סגל', 'Moshe Azulay': 'משה אזולאי',
     'Hila Rosen': 'הילה רוזן', 'Amit Levy': 'עמית לוי', 'Rina Biton': 'רינה ביטון', 'Uri Hadad': 'אורי חדד',
-    'Michal Oren': 'מיכל אורן', 'Ben Sasson': 'בן ששון', 'Talia Ezra': 'טליה עזרא', 'Ido Navon': 'עידו נבון', 'Dana': 'דנה'
+    'Michal Oren': 'מיכל אורן', 'Ben Sasson': 'בן ששון', 'Talia Ezra': 'טליה עזרא', 'Ido Navon': 'עידו נבון', 'Dana': 'דנה',
+    // the demo building's pretend neighbours
+    'Amir Katz': 'אמיר כץ', 'Noa Bar': 'נועה בר', 'Ronit Shapiro': 'רונית שפירא', 'David Mizrahi': 'דוד מזרחי', 'Tamar Golan': 'תמר גולן', 'Eli Peretz': 'אלי פרץ',
+    'Shira Friedman': 'שירה פרידמן', 'Omer Azulay': 'עומר אזולאי', 'Lior Ben-David': 'ליאור בן דוד', 'Michal Avraham': 'מיכל אברהם', 'Avi Rosen': 'אבי רוזן', 'Yael Dahan': 'יעל דהן'
   };
   const INITIALS = {};
   Object.keys(NAMES).forEach((en) => {
@@ -252,7 +255,7 @@
     [/^(\d+) months? to pay$/, (m) => (m[1] === '1' ? 'חודש אחד לתשלום' : m[1] + ' חודשים לתשלום')],
     [/^(\d+) more in Issues$/, (m) => m[1] + ' נוספות בתקלות'],
     [/^(\d+)–(\d+) of (\d+) (apartments|payments|issues|documents|residents)$/, (m) => '⁦' + m[1] + '–' + m[2] + '⁩ מתוך ' + m[3] + ' ' + ({ apartments: 'דירות', payments: 'תשלומים', issues: 'תקלות', documents: 'מסמכים', residents: 'דיירים' })[m[4]]],
-    [/^(All|Unpaid|Paid|Open|In progress|Resolved) (\d+)$/, (m) => (tr(m[1]) || m[1]) + ' ' + m[2]],
+    [/^(All|Unpaid|Paid|Open|In progress|Resolved|Denied) (\d+)$/, (m) => (tr(m[1]) || m[1]) + ' ' + m[2]],
     [/^Collected in (\w+)$/, (m) => 'נאסף ב' + (MONTHS[m[1]] || m[1])],
     [/^Remaining in (\w+)$/, (m) => 'נשאר לתשלום ב' + (MONTHS[m[1]] || m[1])],
     [/^Received in (\w+)$/, (m) => 'התקבל ב' + (MONTHS[m[1]] || m[1])],
@@ -441,6 +444,45 @@
     'Something broken or missing? Tell the committee.': 'משהו שבור או חסר? ספרו לוועד.', 'Rules, contracts, receipts.': 'חוקים, חוזים, קבלות.', 'The name, city and address are changed by a Buildy admin.': 'את השם, העיר והכתובת משנה מנהל של Buildy.'
   };
   Object.keys(NEWD2).forEach((k) => { if (!(k in D)) D[k] = NEWD2[k]; });
+  // ---- the open demo building (pretend content, its notice and dialogs) and payments "coming soon"
+  const NEWD3 = {
+    'Manage people': 'ניהול דיירים', 'Demo': 'דמו', 'Demo building': 'בניין דמו', 'See a demo building': 'צפייה בבניין דמו', 'What is this?': 'מה זה?',
+    'Pretend neighbours': 'שכנים מדומים', 'nothing here is real': 'שום דבר כאן לא אמיתי',
+    'A pretend building with pretend neighbours, so you can see how Buildy works without a building of your own. Nothing in it is real. What visitors add is cleared every 24 hours.': 'בניין מדומה עם שכנים מדומים, כדי לראות איך Buildy עובד גם בלי בניין משלכם. שום דבר בו לא אמיתי. מה שמבקרים מוסיפים נמחק כל 24 שעות.',
+    'As a resident': 'כדייר', 'See your fee, pay it (pretend money), report an issue, read the documents.': 'לראות את דמי הוועד, לשלם (בכסף מדומה), לדווח על תקלה ולקרוא מסמכים.',
+    'As the committee head': 'כראש ועד', 'Run the building: collect fees, follow up on issues, manage the people.': 'לנהל את הבניין: לגבות דמי ועד, לעקוב אחרי תקלות ולנהל את הדיירים.',
+    'This is how you see it now.': 'ככה אתם רואים אותו עכשיו.',
+    'This is a demo building': 'זה בניין דמו', 'Nothing here is real.': 'שום דבר כאן לא אמיתי.',
+    'The neighbours, issues, documents and payments are made up to show a building that is in use.': 'השכנים, התקלות, המסמכים והתשלומים מומצאים, כדי להראות בניין שחיים בו.',
+    'Try anything.': 'נסו הכל.', 'Pay a fee, report an issue, upload a document, mark apartments paid. No real money moves.': 'שלמו דמי ועד, דווחו על תקלה, העלו מסמך, סמנו דירות ששילמו. שום כסף אמיתי לא עובר.',
+    'It clears itself.': 'הוא מתנקה מעצמו.', 'Other visitors see what you add': 'מבקרים אחרים רואים את מה שאתם מוסיפים', 'until then, so keep it friendly.': 'עד אז, אז שמרו על אווירה נעימה.',
+    'Switch how you see it': 'החלפת התפקיד שלכם', 'Leave the demo': 'יציאה מהדמו', 'Got it': 'הבנתי', 'Leave': 'יציאה',
+    'Leave the demo building?': 'לצאת מבניין הדמו?', 'You can come back any time from the Demo button in the buildings bar.': 'אפשר לחזור בכל זמן דרך כפתור הדמו בסרגל הבניינים.', 'You left the demo building': 'יצאתם מבניין הדמו',
+    'Just looking around?': 'רק מסתכלים?',
+    'See a demo building: pretend neighbours, pretend money, every feature working. Nothing in it is real, and what visitors add is cleared every 24 hours.': 'צפו בבניין דמו: שכנים מדומים, כסף מדומה, וכל הפיצ׳רים עובדים. שום דבר בו לא אמיתי, ומה שמבקרים מוסיפים נמחק כל 24 שעות.',
+    'Coming soon': 'בקרוב', 'Payments in the app': 'תשלומים באפליקציה', 'Payments in the app are a feature for later': 'תשלומים באפליקציה יגיעו בהמשך',
+    'Buildy is a very small project for now. Until payments arrive, collect fees the way you do today (bank transfer, Bit, cash).': 'Buildy הוא פרויקט קטן מאוד בינתיים. עד שהתשלומים יגיעו, גבו את דמי הוועד כמו היום (העברה בנקאית, ביט, מזומן).',
+    'Would your building use it?': 'הבניין שלכם היה משתמש בזה?', 'Tell us': 'ספרו לנו', ', we would be glad to hear.': ', נשמח לשמוע.',
+    // answers from the server about the demo building
+    'In the demo building you can change the pretend neighbours, not other visitors': 'בבניין הדמו אפשר לשנות את השכנים המדומים, לא מבקרים אחרים',
+    "Real people can't be added to the demo building": 'אי אפשר להוסיף אנשים אמיתיים לבניין הדמו', "The demo building's details stay as they are": 'פרטי בניין הדמו נשארים כמו שהם',
+    "Contact links can't be added in the demo building": 'אי אפשר להוסיף קישורי קשר בבניין הדמו', 'The demo building is full right now, try again tomorrow': 'בניין הדמו מלא כרגע, נסו שוב מחר',
+    'The demo building is not available right now': 'בניין הדמו לא זמין כרגע', 'There is no demo building right now': 'אין כרגע בניין דמו',
+    // the pretend content itself
+    'Buildy Demo Building': 'בניין הדמו של Buildy', '1 Demo St': 'רחוב הדמו 1',
+    'A pretend building with pretend neighbours, open to everyone who wants to see how Buildy works. What visitors add is cleared every 24 hours.': 'בניין מדומה עם שכנים מדומים, פתוח לכל מי שרוצה לראות איך Buildy עובד. מה שמבקרים מוסיפים נמחק כל 24 שעות.',
+    'Light is out in the stairwell': 'האור בחדר המדרגות כבה', 'The light between floors 2 and 3 has been flickering and now it is off.': 'האור בין קומה 2 ל-3 הבהב, ועכשיו הוא כבוי.',
+    'Water leak in the garage': 'נזילת מים בחניון', 'There is a puddle under the pipe near spot 4 every morning.': 'כל בוקר יש שלולית מתחת לצינור ליד חניה 4.', 'A plumber is coming on Thursday.': 'אינסטלטור מגיע ביום חמישי.',
+    'Elevator stops between floors': 'המעלית נעצרת בין קומות', 'It stopped for a minute between 3 and 4 this morning, then went on.': 'הבוקר היא נעצרה לדקה בין קומה 3 ל-4 ואז המשיכה.', 'The service company is booked for tomorrow.': 'חברת השירות מוזמנת למחר.',
+    'Intercom does not ring in apartment 12': 'האינטרקום לא מצלצל בדירה 12', 'Guests press 12 and nothing rings upstairs.': 'אורחים לוחצים 12 ולמעלה שום דבר לא מצלצל.',
+    'Gate remote does not open the gate': 'השלט לא פותח את השער', 'The remote needs a new battery or a re-pair.': 'השלט צריך סוללה חדשה או צימוד מחדש.', 'Battery replaced, works again.': 'הסוללה הוחלפה, עובד שוב.',
+    'Paint the lobby walls': 'לצבוע את קירות הלובי', 'The lobby walls are scratched from moving furniture.': 'קירות הלובי שרוטים מהובלות רהיטים.', "Not in this year's budget; we will bring it up at the yearly meeting.": 'לא בתקציב של השנה, נעלה את זה באסיפה השנתית.',
+    'Garden sprinklers run at noon': 'הממטרות בגינה פועלות בצהריים', 'They water at the hottest hour, most of it evaporates.': 'הן משקות בשעה הכי חמה, ורוב המים מתאדים.', 'Timer moved to 05:30.': 'הטיימר הועבר ל-05:30.',
+    'Stairwell': 'חדר מדרגות', 'Entrance': 'כניסה', 'Garden': 'גינה',
+    'House rules': 'תקנון הבית', 'Cleaning schedule': 'לוח ניקיון', 'Elevator service contract': 'חוזה שירות למעלית', 'Garden renovation quote': 'הצעת מחיר לשיפוץ הגינה'
+  };
+  Object.keys(NEWD3).forEach((k) => { if (!(k in D)) D[k] = NEWD3[k]; });
+  P.push([/^What visitors add or change is wiped every 24 hours(?: \(next time in about (\d+) h\))?, and the pretend content comes back\.$/, (m) => 'מה שמבקרים מוסיפים או משנים נמחק כל 24 שעות' + (m[1] ? ' (בפעם הבאה בעוד כ-' + m[1] + ' שעות)' : '') + ', והתוכן המדומה חוזר.']);
   const MONTHS_RE = '(January|February|March|April|May|June|July|August|September|October|November|December)';
   P.push(
     [new RegExp('^' + MONTHS_RE + ' is not open yet$'), (m) => MONTHS[m[1]] + ' עוד לא נפתח'],

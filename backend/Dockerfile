@@ -16,6 +16,8 @@ COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/prisma ./prisma
 COPY --from=build /app/prisma.config.ts ./prisma.config.ts
+# The TypeScript sources too: migrate mode runs prisma/seed-demo.ts with tsx, which imports src/buildings/demo-content.ts.
+COPY --from=build /app/src ./src
 
 # AWS Lambda Web Adapter: lets this normal web server run inside Lambda. Outside Lambda
 # (docker compose) it does nothing. It forwards to PORT 3000 (AWS_LWA_PORT is set in Terraform).

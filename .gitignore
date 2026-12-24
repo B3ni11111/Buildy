@@ -34,3 +34,7 @@ studio/
 # Playwright test suite outputs (e2e/)
 e2e/test-results/
 e2e/playwright-report/
+.neon
+
+# Vercel
+.vercel
