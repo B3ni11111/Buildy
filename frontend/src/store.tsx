@@ -16,6 +16,7 @@ interface Ctx {
   state: Json | null; refresh: () => Promise<Json | null>;
   // Runs one change on the server for the open building, then reloads what the pages show.
   mutate: <T>(fn: (buildingId: string) => Promise<T>) => Promise<T>;
+  save: <T>(fn: (buildingId: string) => Promise<T>) => Promise<T>;
   flags: Flags; setFlag: (k: keyof Flags, v: string) => void;
   toast: (msg: string) => void; toastMsg: string; toastOn: boolean;
   // Pages and dialogs are opened by name and keep their last props. A page is a place with its own address (#money/calc),
@@ -152,6 +153,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await refresh();
     return r;
   }, [refresh]);
+  // For screens that tell the person "saved": they hear it as soon as the server saved it. The page data is read again behind,
+  // so a slow or failed reading never looks like a failed save.
+  const save = useCallback(async <T,>(fn: (buildingId: string) => Promise<T>) => {
+    const r = await fn(bidRef.current);
+    refresh().catch(() => {});
+    return r;
+  }, [refresh]);
 
   const saveProfile = useCallback(async (p: Partial<Profile>) => {
     const cur = meRef.current;
@@ -196,7 +204,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(() => ({
     buildings, bid, setBid: (id) => { lset('buildy-building', id); setBidState(id); }, role, setRole,
-    state, refresh, mutate, flags, setFlag: (k, v) => { lset('demo-' + k, v); setFlags((f) => ({ ...f, [k]: v })); },
+    state, refresh, mutate, save, flags, setFlag: (k, v) => { lset('demo-' + k, v); setFlags((f) => ({ ...f, [k]: v })); },
     toast, toastMsg, toastOn, open: { ...open, ...routeOpen(section) }, props,
     show: (name, p) => { setProps((x) => ({ ...x, [name]: p ?? x[name] })); if (ROUTE[name]) go(ROUTE[name](p)); else setOpen((o) => ({ ...o, [name]: true })); },
     hide: (name) => { if (!ROUTE[name]) setOpen((o) => ({ ...o, [name]: false })); else if (routeOpen(section)[name]) go(parentOf(section)); },
@@ -204,7 +212,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     seen: (id) => seenIds.includes(id),
     markSeen: (ids) => { const next = [...new Set([...seenIds, ...ids])]; if (next.length === seenIds.length) return; setSeenIds(next); lset(seenKey, JSON.stringify(next)); },
     user: me?.id ?? '', isAdmin, profile, stage, creating, authError, signedIn, signOut, saveProfile, startCreate, endCreate, reloadBuildings, leaveBuilding, deleteAccount,
-  }), [buildings, bid, role, setRole, state, refresh, mutate, flags, toast, toastMsg, toastOn, open, props, section, go, coin, seenIds, seenKey, me, isAdmin, profile, stage, creating, authError, signedIn, signOut, saveProfile, startCreate, endCreate, reloadBuildings, leaveBuilding, deleteAccount]);
+  }), [buildings, bid, role, setRole, state, refresh, mutate, save, flags, toast, toastMsg, toastOn, open, props, section, go, coin, seenIds, seenKey, me, isAdmin, profile, stage, creating, authError, signedIn, signOut, saveProfile, startCreate, endCreate, reloadBuildings, leaveBuilding, deleteAccount]);
 
   useEffect(() => { const h = () => setSection(hashNow()); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
   return <C.Provider value={value}>{children}</C.Provider>;

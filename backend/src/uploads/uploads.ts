@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 /** The subset of multer's file object we use (memory storage). */
@@ -85,6 +85,41 @@ export async function putObject(key: string, file: UploadedFileData) {
 export async function saveUpload(buildingId: string, file: UploadedFileData) {
   assertAllowedFile(file);
   return putObject(buildingKey(buildingId, file), file);
+}
+
+/**
+ * The key of a file the browser sends straight to S3. It carries the uploader's id, so that
+ * nobody can attach a file someone else uploaded.
+ */
+export function directKey(buildingId: string, userId: string, file: Pick<UploadedFileData, 'originalname' | 'mimetype'>) {
+  const key = buildingKey(buildingId, file);
+  const slash = key.lastIndexOf('/') + 1;
+  return `${key.slice(0, slash)}${userId}.${key.slice(slash)}`;
+}
+
+export function isDirectKeyOf(key: string, buildingId: string, userId: string) {
+  return ['images', 'documents'].some((folder) => key.startsWith(`buildings/${buildingId}/${folder}/${userId}.`));
+}
+
+/** A link the browser can send one file to for 5 minutes. Call only after the access checks have passed. */
+export async function presignPut(key: string, mimeType: string) {
+  return getSignedUrl(s3(), new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: mimeType }), {
+    expiresIn: PRESIGN_SECONDS,
+    signableHeaders: new Set(['content-type']),
+  });
+}
+
+/** What really arrived in the bucket, or null when nothing did. */
+export async function storedFile(key: string) {
+  try {
+    const head = await s3().send(new HeadObjectCommand({ Bucket: bucket(), Key: key }));
+    return { sizeBytes: head.ContentLength ?? 0, mimeType: head.ContentType ?? '' };
+  } catch (err) {
+    const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    // Without the list permission S3 answers 403, not 404, for a missing object.
+    if (status === 404 || status === 403) return null;
+    throw err;
+  }
 }
 
 /** Deletes stored files key by key; failures (e.g. already gone) are ignored. */

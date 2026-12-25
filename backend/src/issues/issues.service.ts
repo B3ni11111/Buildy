@@ -356,10 +356,13 @@ export class IssuesService {
   private async withFiles<T>(buildingId: string, files: UploadedFileData[], write: (stored: StoredFile[]) => Promise<T>) {
     const stored: StoredFile[] = [];
     try {
-      for (const file of files) {
-        const src = await saveUpload(buildingId, file);
-        stored.push({ src, fileName: file.originalname, mimeType: file.mimetype, sizeBytes: file.size });
-      }
+      // All at once; every upload is waited for, so a failure can clean up the ones that made it.
+      const results = await Promise.allSettled(files.map((file) => saveUpload(buildingId, file)));
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled') stored.push({ src: r.value, fileName: files[i].originalname, mimeType: files[i].mimetype, sizeBytes: files[i].size });
+      });
+      const failed = results.find((r) => r.status === 'rejected');
+      if (failed) throw failed.reason;
       return await write(stored);
     } catch (err) {
       await removeUploads(stored.map((file) => file.src));

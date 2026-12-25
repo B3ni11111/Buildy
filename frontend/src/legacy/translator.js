@@ -312,6 +312,8 @@
     [/^(₪[\d,.]+) per apartment$/, (m) => m[1] + ' לדירה'],
     [/^(₪[\d,.]+) to (₪[\d,.]+) per apartment$/, (m) => m[1] + ' עד ' + m[2] + ' לדירה'],
     [/^(.+) is in the building's documents\.$/, (m) => (tr(m[1]) || m[1]) + ' נמצא במסמכי הבניין.'],
+    [/^Uploading (\d+)%$/, (m) => 'מעלים ' + m[1] + '%'],
+    [/^(No internet connection|The server is not answering|The file did not get through|The file did not arrive|This file type is not supported)\. Try again\.$/, (m) => (tr(m[1]) || m[1]) + '. נסו שוב.'],
     [/^(.+) is ([\d.]+ MB)\. Files can be up to 10 MB\. Try a smaller one\.$/, (m) => m[1] + ' שוקל ' + m[2] + '. אפשר להעלות קבצים עד 10MB. נסו קובץ קטן יותר.'],
     [/^Copied (.+)$/, (m) => 'הועתק ' + m[1]],
     [/^(.+), paid, tap to undo$/, (m) => (tr(m[1]) || m[1]) + ', שולם, הקישו לביטול'],
@@ -421,6 +423,9 @@
   );
   // ---- the web app on the real server: opening months, people with several apartments, who pays, files, admin
   const NEWD2 = {
+    'Preparing the file': 'מכינים את הקובץ', 'Saving': 'שומרים', 'Still saving, almost there': 'עדיין שומרים, כמעט סיימנו', 'Sending': 'שולחים', 'Still sending, one moment': 'עדיין שולחים, עוד רגע',
+    'No internet connection': 'אין חיבור לאינטרנט', 'The server is not answering': 'השרת לא עונה', 'The file did not get through': 'הקובץ לא הגיע ליעד', 'The file did not arrive': 'הקובץ לא הגיע ליעד',
+    'This file type is not supported': 'סוג הקובץ הזה לא נתמך', 'These files are too heavy together. Send them in two updates.': 'הקבצים כבדים מדי ביחד. שלחו אותם בשני עדכונים.',
     'or sign in as a test person': 'או התחברו כאדם לבדיקה', 'Google sign-in is not set up on this computer.': 'ההתחברות עם Google לא מוגדרת במחשב הזה.', 'Another test person': 'עוד אדם לבדיקה',
     'Open this month': 'פתיחת החודש', 'Opening…': 'פותח…', 'Month opened': 'החודש נפתח', 'Not open yet': 'עוד לא נפתח', 'Not open': 'לא נפתח', 'To do': 'לעשות', 'Reminder': 'תזכורת', 'Payment reminder': 'תזכורת תשלום',
     'Apartments start owing their fee when you open the month.': 'הדירות מתחילות לחייב את הדמים כשפותחים את החודש.', 'Your setup opens months by hand.': 'לפי ההגדרה שלכם, החודשים נפתחים ידנית.',

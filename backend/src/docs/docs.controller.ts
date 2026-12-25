@@ -11,7 +11,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { IsBoolean, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, MaxLength, Min, MinLength } from 'class-validator';
 import { DocsService, MAX_UPLOAD_BYTES, type UploadedFileData } from './docs.service.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { AuthUser } from '../auth/auth-user.type.js';
@@ -32,6 +32,41 @@ class RenameDocDto {
   @IsOptional()
   @IsString()
   @MinLength(1)
+  @MaxLength(200)
+  title?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  committeeOnly?: boolean;
+}
+
+class StartUploadDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  fileName!: string;
+
+  @IsString()
+  @MaxLength(120)
+  mimeType!: string;
+
+  @IsInt()
+  @Min(1)
+  sizeBytes!: number;
+}
+
+class FinishUploadDto {
+  @IsString()
+  @MaxLength(400)
+  key!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  fileName!: string;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(200)
   title?: string;
 
@@ -64,6 +99,16 @@ export class DocsController {
     @Body() dto: UploadDocDto,
   ) {
     return this.docsService.upload(user.cognitoSub, buildingId, file, dto.title, dto.committeeOnly === 'true');
+  }
+
+  @Post('direct')
+  startDirect(@CurrentUser() user: AuthUser, @Param('buildingId', ParseUUIDPipe) buildingId: string, @Body() dto: StartUploadDto) {
+    return this.docsService.startDirectUpload(user.cognitoSub, buildingId, dto);
+  }
+
+  @Post('direct/done')
+  finishDirect(@CurrentUser() user: AuthUser, @Param('buildingId', ParseUUIDPipe) buildingId: string, @Body() dto: FinishUploadDto) {
+    return this.docsService.finishDirectUpload(user.cognitoSub, buildingId, dto);
   }
 }
 

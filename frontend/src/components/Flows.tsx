@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../store';
 import { I } from './ui';
 import { act, MAX_FILE_MB } from '../backend';
+import { http } from '../api';
+import { prepare } from '../files';
 
 // The upload and report flows are full-screen forms that turn into the Rive animations. The animation code
 // (legacy/animations.js, taken from the prototype) drives these elements by id, so the markup stays plain and static.
@@ -29,6 +31,7 @@ export function AnimationOverlay() {
   return (
     <div className="rfb" id="rfb" role="dialog" aria-modal="true" aria-label="Uploading">
       <div className="rfb-stage" id="rfbStage"><canvas id="rfbCanvas" width="780" height="1688" />
+        <p className="rfb-live" id="rfbLive" role="status" aria-live="polite" />
         <div className="rfb-cap" id="rfbCap" role="status" aria-live="polite"><b id="rfbTitle" /><span id="rfbText" /></div>
         <div className="rfb-done"><button className="btn btn-white" id="rfbDone">Done</button></div></div>
       <canvas className="rfb-ext" id="rfbExt" aria-hidden="true" />
@@ -64,15 +67,19 @@ export function UploadPage() {
 
 const PLACES = ['Lobby', 'Elevator', 'Stairs', 'Roof', 'Parking', 'Garden', 'My apartment', 'Other'];
 export function ReportPage() {
-  const { state, mutate, flags, bid } = useApp();
+  const { state, save, flags, bid } = useApp();
   const [title, setTitle] = useState(''), [text, setText] = useState(''), [where, setWhere] = useState('Elevator');
   const ta = useRef<HTMLTextAreaElement>(null), card = useRef<HTMLFormElement>(null), form = useRef({ title: '', details: '', where: 'Elevator' });
   const tmax = state?.limits.issueTitle ?? 30, dmax = state?.limits.issueText ?? 200;
   useEffect(() => { const t = ta.current; if (t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; } }, [text]);   // the box grows with the text, no inner scroll
   useEffect(() => { const h = () => { setTitle(''); setText(''); }; window.addEventListener('report-reset', h); return () => window.removeEventListener('report-reset', h); }, []);
   useEffect(() => {
-    (window as any).__issueAnswer = async () => { if (flags.issue === 'fail') return 2; try { await mutate((b) => act.report(b, form.current)); return 1; } catch { return 2; } };   // the server answers (an admin may force a failure)
-  }, [mutate, flags.issue, bid]);
+    (window as any).__issueAnswer = async () => {
+      const w = window as any; w.__issueError = '';
+      if (flags.issue === 'fail') return 2;
+      try { await save((b) => act.report(b, form.current)); return 1; } catch (e: any) { w.__issueError = e.message || ''; return 2; }
+    };   // the server answers (an admin may force a failure)
+  }, [save, flags.issue, bid]);
   const send = () => {
     const c = card.current!, from = c.getBoundingClientRect(), look = c.cloneNode(true) as HTMLElement;
     form.current = { title, details: text, where }; c.style.visibility = 'hidden';
@@ -100,18 +107,21 @@ export function ReportPage() {
 
 // The animation code asks this for the answer: the real server saves the file. A failed upload says why on the animation's last screen.
 export function useUploadBridge() {
-  const { mutate, role, flags, toast } = useApp();
+  const { save, role, flags, toast } = useApp();
   useEffect(() => {
     const w = window as any;
     w.__getView = () => role;
-    w.__uploadAnswer = async (doc: any) => {
+    // Opening a form wakes the server and the database, which sleep when nobody uses them, so sending doesn't wait for that.
+    w.__warmServer = () => { http('GET', '/users/me').catch(() => {}); };
+    w.__prepareFile = prepare;
+    w.__uploadAnswer = async (doc: any, onProgress?: (sent: number) => void) => {
       const f: File | undefined = w.__pickedFile; w.__uploadError = '';
       if (!f) return 3;
       if (flags.upload === 'fail') return 3;
-      if (flags.upload === 'heavy' || f.size > MAX_FILE_MB * 1048576) return 2;
-      try { await mutate((b) => act.upload(b, doc.name, f, !!doc.committeeOnly && role === 'head')); return 1; }
+      if (flags.upload === 'heavy' || (await prepare(f)).size > MAX_FILE_MB * 1048576) return 2;
+      try { await save((b) => act.upload(b, doc.name, f, !!doc.committeeOnly && role === 'head', onProgress)); return 1; }
       catch (e: any) { w.__uploadError = e.message || ''; return e.status === 413 ? 2 : 3; }
     };
     w.addUploadedDoc = (doc: any) => { toast('Saved to Documents'); };
-  }, [mutate, role, flags.upload, toast]);
+  }, [save, role, flags.upload, toast]);
 }

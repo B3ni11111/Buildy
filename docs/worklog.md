@@ -224,3 +224,20 @@ Not part of the real app yet: a single HTML file with mock data, no server or da
 - The bar (z 15) and demo island (z 18) sit under dialogs (backdrop z 20).
 - The demo's 24h reset was checked locally by ageing `buildings.demo_reset_at`; it runs on the next request.
 - Payment tests are skipped by `npm test`: they need `TEST_DATABASE_URL` pointing at a throwaway database with all migrations.
+
+## Frontend to Cloudflare Pages (2026-12-26)
+
+- Decision: the site is hosted on Cloudflare Pages at `buildy.bennybar.dev` (Cloudflare preferred over Vercel; no new domain bought). Backend, sign-in and files stay on AWS, database on Neon.
+- Pages project `buildy` (`buildy-abx.pages.dev`) is connected to GitHub: a push to `staging` builds `frontend/` with `npm run build:cloudflare`. Public build values are in `frontend/.env.cloudflare` (`--mode cloudflare` wins over `.env.local`). Pages sends unknown paths to the app by itself.
+- Why Pages and not a Worker: a Worker's custom domain needs the whole DNS zone on Cloudflare; Pages takes a subdomain through a CNAME, so `bennybar.dev` stays in Route 53 (`buildy` CNAME `buildy-abx.pages.dev`).
+- Every site address must be in `extra_origins` in `../build-infra/env_staging.tf` (Cognito callback, API CORS, S3 CORS), or Google sign-in fails with `redirect_mismatch`.
+- Gotchas when applying there: a full apply would delete the Amplify app (it is no longer in the config), so use `-target`; an empty `TF_VAR_neon_database_url` would blank the database address.
+- Amplify also builds on a push to `staging` and stays until the user drops it. Vercel (`buildy-mu.vercel.app`) is also still up.
+
+## Faster uploads and honest statuses (2026-12-26)
+
+- The request starts when Send is pressed, not after the form's flight plus a made-up 1 to 2 s wait. The answer no longer waits for the page data to be read again (`save` in `store.tsx`; before, a failed re-read looked like a failed upload).
+- `src/files.ts`: photos over 500 KB are shrunk to 2400 px when picked. Documents over 3 MB go straight to S3 (`POST /buildings/:id/docs/direct`, PUT, `.../direct/done`), because Lambda takes about 4 MB of files per request. Issue updates still go through Lambda: 4 MB together.
+- The line above the animation (`#rfbLive`) shows the real step: Preparing, Uploading n%, Saving, Sending, no internet. The pencil writes until the server answers; one full pass (2.9 s) is built into the Rive file.
+- Opening a form calls `GET /users/me` to wake Lambda and Neon. CORS answers are remembered for 2 hours, which saves a round trip per request.
+- Fixed: if the animation did not load, a report was announced as sent without being sent.

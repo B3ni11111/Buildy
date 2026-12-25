@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp, UUID } from '../store';
 import { act, attachmentUrl, loadIssue } from '../backend';
+import { prepare } from '../files';
 import { ago, fdate } from '../format';
 import { I, Modal, Page, PageHead, StatePill } from '../components/ui';
 
@@ -58,7 +59,7 @@ export default function Issues() {
 
 // One issue: what was reported, every reply and status change, a composer, and the actions you may take.
 export function IssuePage() {
-  const { state, sub, open, mutate, toast, role, show } = useApp();
+  const { state, sub, open, mutate, save, toast, role, show } = useApp();
   const [text, setText] = useState(''), [files, setFiles] = useState<File[]>([]), [busy, setBusy] = useState(false), [detail, setDetail] = useState<any>(null);
   const pick = useRef<HTMLInputElement>(null);
   const id = open.issue && UUID.test(sub) ? sub : '';
@@ -75,7 +76,7 @@ export function IssuePage() {
   const send = async () => {
     if ((!text.trim() && !files.length) || busy) return;
     setBusy(true);
-    try { await mutate(() => act.addUpdate(x.id, text, files)); setText(''); setFiles([]); } catch (e: any) { toast(e.message); }
+    try { await save(() => act.addUpdate(x.id, text, files)); setText(''); setFiles([]); } catch (e: any) { toast(e.message); }
     setBusy(false);
   };
   const openFile = async (fid: string) => { try { window.open(await attachmentUrl(fid), '_blank', 'noopener'); } catch (e: any) { toast(e.message); } };
@@ -96,7 +97,7 @@ export function IssuePage() {
           </div>
           {canWrite && (
             <div className="composer">
-              <input ref={pick} type="file" multiple hidden onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; setFiles((f) => [...f, ...picked].slice(0, 10)); }} />
+              <input ref={pick} type="file" multiple hidden onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; picked.forEach(prepare); setFiles((f) => [...f, ...picked].slice(0, 10)); }} />
               <button className="icon-btn sm" type="button" aria-label="Attach a file" aria-pressed={files.length > 0} onClick={() => pick.current?.click()}>{I.clip}</button>
               <input maxLength={state.limits.message} autoComplete="off" placeholder={files.length ? `${files.length} ${files.length === 1 ? 'file' : 'files'} attached. Write an update` : 'Write an update'} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} />
               <button className="tbtn primary" type="button" disabled={busy} onClick={send}>Send</button>

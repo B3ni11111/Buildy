@@ -6,6 +6,7 @@ Apartment-building resident management app. Backend: NestJS + Prisma + Postgres.
 
 - **Local:** `docker compose up` (live reload). Still uses the old AWS account's Cognito pool and dev bucket from the gitignored `.env` files; runs migrations and the full seed (demo buildings, mock users, dev sign-in).
 - **AWS staging** (account 603148113576, `eu-west-1`): frontend on Amplify (`staging` branch), backend as a container Lambda behind a function URL, RDS Postgres, S3 files bucket, Cognito with Google. Infra is Terraform in the sibling repo **`../build-infra`**; read `../build-infra/docs/ARCHITECTURE.md` for the full picture, deploy steps and gotchas.
+- **Cloudflare Pages (main site, `buildy.bennybar.dev`):** project `buildy`, builds `frontend/` on every push to `staging` (`npm run build:cloudflare`, public values in `frontend/.env.cloudflare`). Prefer Cloudflare over Vercel. New site addresses must also be added in `../build-infra/env_staging.tf`.
 - **Deploying:** frontend = push to `staging` + start the Amplify build; backend = `../build-infra/deploy-backend.sh staging` (`RUN_MIGRATE=yes` also runs migrations). Pushing to GitHub does not update the backend.
 - Backend code that exists only for AWS: `backend/src/prisma/database-url.ts` (DB URL from Secrets Manager), `backend/src/migrate-server.ts` (`RUN_MODE=migrate`), `backend/prisma/seed-cities.ts` (cities only; the full seed must never run on AWS). The Dockerfile `CMD` only starts the server; `docker-compose.yml` overrides it locally to migrate + seed.
 

@@ -1,7 +1,18 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, PayloadTooLargeException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BuildingsService } from '../buildings/buildings.service.js';
-import { presignGet, removeUploads, saveUpload, type UploadedFileData } from '../uploads/uploads.js';
+import {
+  ALLOWED_MIME_TYPES,
+  MAX_UPLOAD_BYTES,
+  directKey,
+  isDirectKeyOf,
+  presignGet,
+  presignPut,
+  removeUploads,
+  saveUpload,
+  storedFile,
+  type UploadedFileData,
+} from '../uploads/uploads.js';
 import { effectiveAdmin } from '../auth/request-context.js';
 
 export type { UploadedFileData };
@@ -60,6 +71,52 @@ export class DocsService {
       });
     } catch (err) {
       await removeUploads([src]);
+      throw err;
+    }
+  }
+
+  /**
+   * Step 1 of a direct upload: a link the browser sends the file to. Lambda takes at most ~6 MB per
+   * request, so bigger files go straight to S3.
+   */
+  async startDirectUpload(cognitoSub: string, buildingId: string, file: { fileName: string; mimeType: string; sizeBytes: number }) {
+    const user = await this.buildingsService.requireMember(cognitoSub, buildingId);
+    if (!ALLOWED_MIME_TYPES.has(file.mimeType)) throw new BadRequestException('This file type is not supported');
+    if (file.sizeBytes > MAX_UPLOAD_BYTES) throw new PayloadTooLargeException('File too large');
+    const key = directKey(buildingId, user.id, { originalname: file.fileName, mimetype: file.mimeType });
+    return { key, url: await presignPut(key, file.mimeType) };
+  }
+
+  /** Step 2: the file is in the bucket. Checks what really arrived, then adds the document. */
+  async finishDirectUpload(
+    cognitoSub: string,
+    buildingId: string,
+    file: { key: string; fileName: string; title?: string; committeeOnly?: boolean },
+  ) {
+    const user = await this.buildingsService.requireMember(cognitoSub, buildingId);
+    if (!isDirectKeyOf(file.key, buildingId, user.id)) throw new ForbiddenException('This is not your upload');
+    if (await this.prisma.doc.findFirst({ where: { src: file.key }, select: { id: true } })) throw new BadRequestException('This file was already added');
+    if (file.committeeOnly && !(await this.buildingsService.isManager(user, buildingId))) throw new ForbiddenException('Only building management can share a document with the committee only');
+    const stored = await storedFile(file.key);
+    if (!stored) throw new BadRequestException('The file did not arrive');
+    try {
+      if (stored.sizeBytes > MAX_UPLOAD_BYTES) throw new PayloadTooLargeException('File too large');
+      if (!ALLOWED_MIME_TYPES.has(stored.mimeType)) throw new BadRequestException('This file type is not supported');
+      return await this.prisma.doc.create({
+        data: {
+          buildingId,
+          uploaderId: user.id,
+          title: file.title?.trim() || file.fileName.replace(/\.[^.]+$/, ''),
+          committeeOnly: file.committeeOnly ?? false,
+          src: file.key,
+          fileName: file.fileName,
+          mimeType: stored.mimeType,
+          sizeBytes: stored.sizeBytes,
+        },
+        select: DOC_SELECT,
+      });
+    } catch (err) {
+      await removeUploads([file.key]);
       throw err;
     }
   }

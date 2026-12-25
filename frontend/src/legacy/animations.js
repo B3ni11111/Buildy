@@ -80,7 +80,8 @@
     const el = $('rfb');
     el.classList.toggle('bgfree', bgFree); el.dataset.mode = mode;
     el.setAttribute('aria-label', mode === 'issue' ? 'Sending report' : 'Uploading');
-    el.classList.remove('open', 'done'); el.classList.add('preload');
+    stopLive(); el.classList.remove('open', 'done'); el.classList.add('preload');
+    if (window.__warmServer) window.__warmServer();
     layoutStage();
     ready = false; vm = null;
     if (r) { r.cleanup(); r = null; }
@@ -162,6 +163,21 @@
   function startExtend() { if (!extOn) { extOn = true; requestAnimationFrame(extendFrame); } }
   function stopExtend() { extOn = false; }
 
+  // The line above the waiting animation: what is really happening now. It goes away when the ending starts.
+  let liveTimer = null;
+  const liveNow = { sent: null, since: 0 };
+  function startLive(text) {
+    const paint = () => {
+      const slow = performance.now() - liveNow.since > 6000;
+      $('rfbLive').textContent = !navigator.onLine ? 'No internet connection' : text(slow);
+      $('rfb').classList.add('live');
+    };
+    clearInterval(liveTimer); liveNow.since = performance.now(); paint(); liveTimer = setInterval(paint, 200);
+  }
+  function stopLive() { clearInterval(liveTimer); $('rfb').classList.remove('live'); }
+  const uploadStep = (slow) => liveNow.sent === null ? 'Preparing the file' : liveNow.sent < 1 ? 'Uploading ' + Math.floor(liveNow.sent * 100) + '%' : slow ? 'Still saving, almost there' : 'Saving';
+  const issueStep = (slow) => slow ? 'Still sending, one moment' : 'Sending';
+
   // Where the resting folder is on screen: the bounding box of the white pixels on the canvas.
   function folderRect() {
     const c = $('rfbCanvas'), W = 78, H = 169, t = document.createElement('canvas'); t.width = W; t.height = H;
@@ -189,7 +205,7 @@
   $('upChange').addEventListener('click', () => fileIn.click());
   fileIn.addEventListener('change', () => {
     const f = fileIn.files && fileIn.files[0]; if (!f) return;
-    window.__pickedFile = f; const mb = (f.size / 1048576).toFixed(1) + ' MB';
+    window.__pickedFile = f; if (window.__prepareFile) window.__prepareFile(f); const mb = (f.size / 1048576).toFixed(1) + ' MB';
     FILES[0] = [f.name, mb]; fileIdx = 0; $('upFile').textContent = f.name; $('upSize').textContent = mb;
     const ext = (f.name.split('.').pop() || '').toUpperCase().slice(0, 4); const ic = document.querySelector('#upCard .file-ic'); if (ic) ic.textContent = ext || 'FILE';
   });
@@ -210,8 +226,16 @@
     const name = $('upName').value.trim() || 'Untitled document';
     lastDoc = { name, type: ($('upType').querySelector('[aria-pressed="true"]') || {}).textContent || 'Other', file: FILES[fileIdx][0], size: FILES[fileIdx][1], committeeOnly: $('upWho').children[1].getAttribute('aria-pressed') === 'true' };
     $('upSend').disabled = true;
+    // The file is on its way from this moment; the animation plays meanwhile and never holds it back.
+    liveNow.sent = null;
+    let out = 0;
+    const sending = (window.__uploadAnswer ? window.__uploadAnswer(lastDoc, (p) => { liveNow.sent = p; }) : Promise.resolve(answer())).then((x) => (out = x));
     if (!ready) { $('upSend').textContent = 'Getting ready'; const t0 = performance.now(); while (!ready && performance.now() - t0 < 8000) await wait(80); }
-    if (!ready || !vm) { $('upSend').disabled = false; $('upSend').textContent = 'Upload'; toast('Animation did not load (offline?)'); return; }
+    if (!ready || !vm) {   // no animation: say the real result in words
+      await sending; $('upSend').disabled = false; $('upSend').textContent = 'Upload';
+      if (out === 1) { closeUpload(); window.addUploadedDoc ? window.addUploadedDoc(lastDoc) : toast('Saved to Documents'); } else toast(out === 2 ? 'File too heavy' : window.__uploadError || 'Upload failed');
+      return;
+    }
 
     // 1. The form card becomes the folder at once (its gray back and tab appear behind it),
     //    then the whole folder flies and shrinks onto the animation's resting folder, so the hand-off is invisible.
@@ -263,8 +287,7 @@
     $('upPage').classList.remove('open');
 
     // 2. Waiting for the server, then its answer drives the ending.
-    await wait(900 + Math.random() * 1300);
-    const out = await (window.__uploadAnswer ? window.__uploadAnswer(lastDoc) : answer());   // the demo server answers
+    if (!out) { startLive(uploadStep); await sending; stopLive(); }
     vm.number('outcome').value = out;
     const TEXT = {
       1: ['Document added', window.__getView && window.__getView() === 'resident' && lastDoc && lastDoc.committeeOnly ? name + ' was sent to the committee.' : name + " is in the building's documents."],
@@ -301,8 +324,11 @@
   window.playIssueAnimation = async (from, look, onDone) => {
     issueDone = onDone;
     const el = $('rfb');
+    // The report is on its way from this moment; the pencil writes for as long as the server really needs.
+    let out = 0;
+    const sending = (window.__issueAnswer ? window.__issueAnswer() : Promise.resolve(1)).then((x) => (out = x));
     if (!ready) { const t0 = performance.now(); while (!ready && performance.now() - t0 < 8000) await wait(80); }
-    if (!ready || !vm) { toast('Animation did not load (offline?)'); onDone(1); return; }
+    if (!ready || !vm) { await sending; if (out !== 1) toast(window.__issueError || "Couldn't send it"); onDone(out); return; }
     // The file waits in its Idle pose (hold = true, the paper already in place) while the sheet is open.
     vm.number('outcome').value = 0;
     $('rfbTitle').textContent = ''; $('rfbText').textContent = '';
@@ -336,9 +362,8 @@
     // 2. Release the animation: the pencil comes in and writes.
     vm.boolean('hold').value = false;
     const t0 = performance.now();
-    // The "server": answers after 0.4 to 2.4 s. The animation still writes all 4 lines at least once.
-    await wait(400);
-    const out = await (window.__issueAnswer ? window.__issueAnswer() : 1);   // the demo server answers
+    // The animation always writes all 4 lines once (2.9 s), then keeps writing until the server answers.
+    if (!out) { startLive(issueStep); await sending; stopLive(); }
     if (vm) vm.number('outcome').value = out;
     // When the ending really starts: the end of the first writing pass that comes after the answer.
     const now = performance.now() - t0;
@@ -346,7 +371,7 @@
     while (start < now) start += ISSUE.loop;
     const TEXT = {
       1: ['Issue reported', 'The committee can see it now.'],
-      2: ["Couldn't send it", 'Check your connection and try again.']
+      2: ["Couldn't send it", window.__issueError ? window.__issueError + '. Try again.' : 'Check your connection and try again.']
     };
     $('rfbTitle').textContent = TEXT[out][0]; $('rfbText').textContent = TEXT[out][1];
     $('rfbDone').textContent = out === 1 ? 'Done' : 'Back to the form';

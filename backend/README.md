@@ -75,6 +75,7 @@ Dockerfile        build → slim image with the Lambda Web Adapter and the RDS C
 | `POST /issues/:id/ping` | author | Brings an `opened`/`in_process` issue back to the top. Once every 7 days → otherwise 429 with `canPingAt`. (Notifications are a later iteration.) |
 | `GET /issue-attachments/:id/file` | member/admin | Download an issue file. |
 | `GET /buildings/:id/docs` · `POST` | member/admin | List / upload (`multipart/form-data`: `file`, optional `title`; ≤ 10 MB; PDF, Office, images, text). |
+| `POST /buildings/:id/docs/direct` · `POST …/direct/done` | member/admin | For bigger files: get a 5-minute link to PUT the file straight to S3 (`{ fileName, mimeType, sizeBytes }` → `{ key, url }`), then add the document (`{ key, fileName, title?, committeeOnly? }`). |
 | `GET /docs/:id/file` | member/admin | Download the file. |
 | `PATCH /docs/:id` · `DELETE` | uploader/admin | Rename (`{ title }`) / delete (also removes the file). |
 | `GET /buildings/:id/manage/payments` | management/admin | The current month's budget: `{ month, settings \| null, opened, missing, goal, collected, complete, apartments: [{ apartmentId, number, fee, method, payer, residents, payment: { amount, status, paidAt, method } \| null }] }`. `settings: null` = not set up yet. `complete` = collected equals goal. In automatic mode, reading it opens the month once its day has come. |

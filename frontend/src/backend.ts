@@ -1,7 +1,11 @@
 // The data layer: talks to the real Buildy server (src/api.ts) and shapes what it returns into the one `state` object the pages draw.
 // The server is many-to-many (a person can have several apartments, an apartment an owner and a renter, one role per person per building),
 // so people and apartments are two lists: `state.people` (one row per person) and `state.apts` (one row per apartment, committee only).
-import { http } from './api';
+import { ApiError, http } from './api';
+import { prepare, xhr, type Progress } from './files';
+
+// The server (Lambda) takes about 4 MB of files in one request; see act.upload.
+const DIRECT_OVER = 3 * 1048576, TOGETHER_MAX = 4 * 1048576;
 
 export type Json = any;
 const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -195,10 +199,22 @@ export const act = {
     return http('POST', `/buildings/${b}/issues`, undefined, fd);
   },
   changeStatus: (id: string, action: string, text: string) => http('POST', `/issues/${id}/status`, { status: ISSUE_SERVER[action], text }, undefined),
-  addUpdate: (id: string, text: string, files: File[] = []) => { const fd = new FormData(); if (text.trim()) fd.append('text', text.trim()); files.forEach((x) => fd.append('files', x, x.name)); return http('POST', `/issues/${id}/updates`, undefined, fd); },
+  addUpdate: async (id: string, text: string, picked: File[] = []) => { const files = await Promise.all(picked.map(prepare)); if (files.reduce((n, x) => n + x.size, 0) > TOGETHER_MAX) throw new ApiError(413, 'These files are too heavy together. Send them in two updates.'); const fd = new FormData(); if (text.trim()) fd.append('text', text.trim()); files.forEach((x) => fd.append('files', x, x.name)); return http('POST', `/issues/${id}/updates`, undefined, fd); },
   ping: (id: string) => http('POST', `/issues/${id}/ping`),
   // documents
-  upload: (b: string, title: string, file: File, committeeOnly: boolean) => { const fd = new FormData(); fd.append('title', title); fd.append('committeeOnly', String(committeeOnly)); fd.append('file', file, file.name); return http('POST', `/buildings/${b}/docs`, undefined, fd); },
+  upload: async (b: string, title: string, picked: File, committeeOnly: boolean, onProgress?: Progress) => {
+    const file = await prepare(picked);
+    // A bigger file goes straight to the bucket. If the bucket can't be reached (a local setup without CORS), it goes through the server.
+    if (file.size > DIRECT_OVER) {
+      const { key, url } = await http('POST', `/buildings/${b}/docs/direct`, { fileName: file.name, mimeType: file.type, sizeBytes: file.size });
+      const sent = await xhr('PUT', url, { 'Content-Type': file.type }, file, onProgress).catch(() => null);
+      if (!navigator.onLine) throw new ApiError(0, 'No internet connection');
+      if (sent && sent.status >= 300) throw new ApiError(sent.status, 'The file did not get through');
+      if (sent) return http('POST', `/buildings/${b}/docs/direct/done`, { key, fileName: file.name, title, committeeOnly });
+    }
+    const fd = new FormData(); fd.append('title', title); fd.append('committeeOnly', String(committeeOnly)); fd.append('file', file, file.name);
+    return http('POST', `/buildings/${b}/docs`, undefined, fd, onProgress);
+  },
   editDoc: (id: string, patch: { title?: string; committeeOnly?: boolean }) => http('PATCH', `/docs/${id}`, patch),
   deleteDoc: (id: string) => http('DELETE', `/docs/${id}`),
   // notifications

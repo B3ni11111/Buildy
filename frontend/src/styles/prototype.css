@@ -491,6 +491,9 @@ html[lang="he"] body * { letter-spacing: 0 !important; }
 .rfb-ext { position: absolute; inset: 0; pointer-events: none; width: 100%; height: 100%; display: block; image-rendering: pixelated; }
 .rfb-cap { position: absolute; left: 8%; right: 8%; top: 25%; text-align: center; opacity: 0; transform: translateY(12px); transition: opacity .25s ease, transform .35s var(--ease); }
 .rfb.done .rfb-cap { opacity: 1; transform: none; }
+.rfb-live { position: absolute; left: 8%; right: 8%; top: 25%; margin: 0; text-align: center; font-size: 18px; line-height: 26px; font-weight: 600; color: var(--gray-3); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .2s ease; }
+.rfb.live:not(.done) .rfb-live { opacity: 1; }
+:root[data-theme="light"][data-tod="night"] .rfb-live { color: #F1F0EC; }
 .rfb-cap b { display: block; font-size: 27.3px; line-height: 33.6px; font-weight: 800; color: var(--on-green); text-shadow: 0 3px 0 var(--title-shade); letter-spacing: -0.02em; }
 .rfb-cap span { display: block; margin-top: 6px; font-size: 15.75px; font-weight: 600; color: var(--gray-3); line-height: 22px; }
 .rfb-done { position: absolute; left: 24px; right: 24px; bottom: calc(28px + env(safe-area-inset-bottom)); max-width: 372px; margin: 0 auto; opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity .25s, transform .35s var(--ease); }
