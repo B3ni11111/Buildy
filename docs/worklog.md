@@ -49,7 +49,7 @@ Full picture, deploy steps, gotchas: `../build-infra/docs/ARCHITECTURE.md` (Terr
 - Backend runs in Lambda via the Web Adapter. `DATABASE_URL` is built at start from the Secrets Manager secret (`src/prisma/database-url.ts`); SSL verified with the RDS CA bundle (`DB_SSL_CA`); pool capped by `DB_POOL_MAX`. The image only starts the server; local compose overrides the command to migrate + seed.
 - Migrations run in a second URL-less Lambda (`RUN_MODE=migrate`, `src/migrate-server.ts`): POST runs `prisma migrate deploy`, then `prisma/seed-cities.ts` (cities only). The full seed never runs on AWS.
 - The frontend strips a trailing slash from `VITE_API_URL` (function URLs end with `/`).
-- Deploys: frontend = push `staging` + start the Amplify build (no auto-build yet); backend = `../build-infra/deploy-backend.sh staging` (`RUN_MIGRATE=yes` to migrate).
+- Deploys: frontend = push `staging` (Cloudflare Pages builds it); backend = `../build-infra/deploy-backend.sh staging` (`RUN_MIGRATE=yes` to migrate).
 - Gotchas: Dockerfile `ADD` is root-only unless `--chmod=644` (Lambda got EACCES); a re-pushed `:latest` doesn't update a Lambda; Docker Desktop's credential helper rejects the ECR token here (the deploy script works around it).
 - Open: uploads > ~6 MB (needs presigned PUT), Amplify auto-build, first admin on AWS, DB viewer, local dev still on the old account, prod.
 
@@ -231,8 +231,8 @@ Not part of the real app yet: a single HTML file with mock data, no server or da
 - Pages project `buildy` (`buildy-abx.pages.dev`) is connected to GitHub: a push to `staging` builds `frontend/` with `npm run build:cloudflare`. Public build values are in `frontend/.env.cloudflare` (`--mode cloudflare` wins over `.env.local`). Pages sends unknown paths to the app by itself.
 - Why Pages and not a Worker: a Worker's custom domain needs the whole DNS zone on Cloudflare; Pages takes a subdomain through a CNAME, so `bennybar.dev` stays in Route 53 (`buildy` CNAME `buildy-abx.pages.dev`).
 - Every site address must be in `extra_origins` in `../build-infra/env_staging.tf` (Cognito callback, API CORS, S3 CORS), or Google sign-in fails with `redirect_mismatch`.
-- Gotchas when applying there: a full apply would delete the Amplify app (it is no longer in the config), so use `-target`; an empty `TF_VAR_neon_database_url` would blank the database address.
-- Amplify also builds on a push to `staging` and stays until the user drops it. Vercel (`buildy-mu.vercel.app`) is also still up.
+- Gotchas when applying there: an empty `TF_VAR_neon_database_url` would blank the database address.
+- The Amplify site was deleted on 2026-12-26 (its old address returns 404). Still to clean up: the Vercel copy (`buildy-mu.vercel.app`, the user deletes it), then both old addresses in `extra_origins`, `amplify.yml` and `frontend/vercel.json`.
 
 ## Faster uploads and honest statuses (2026-12-26)
 

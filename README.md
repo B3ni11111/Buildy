@@ -60,10 +60,9 @@ buildy/
   backend/    NestJS + Prisma 7 + PostgreSQL. Verifies every request's Cognito token.
   docker-compose.yml            postgres + backend + frontend (production-style images)
   docker-compose.override.yml   dev mode: live reload for both apps (merged automatically)
-  amplify.yml                   builds the frontend on AWS Amplify Hosting
 ```
 
-**Where it runs:** a **staging** environment on AWS is live (since November 2026): the website on AWS Amplify, the backend as an AWS Lambda function, a managed PostgreSQL database (RDS), files in a private S3 bucket, and Google sign-in through Cognito. Each environment has its own AWS account; a production environment will follow the same setup. The infrastructure is described as code in a separate repository (`build-infra`).
+**Where it runs:** a **staging** environment on AWS is live (since November 2026): the website on Cloudflare Pages, the backend as an AWS Lambda function, a PostgreSQL database (Neon), files in a private S3 bucket, and Google sign-in through Cognito. Each environment has its own AWS account; a production environment will follow the same setup. The infrastructure is described as code in a separate repository (`build-infra`).
 
 - **Identity** is owned by Cognito. The backend's global guard verifies the `id_token` on every request and finds-or-creates the matching `users` row by its Cognito `sub`.
 - **Uploads** (documents and profile pictures) are stored in a private S3 bucket under server-generated keys; the database keeps the details. Files open through short-lived (5 minute) links the backend issues only after its access checks.
