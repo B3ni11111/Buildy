@@ -101,9 +101,9 @@
       ctx.drawImage($('rfbCanvas'), 0, 0, 8, 16);
       const d = ctx.getImageData(4, 1, 1, 1).data;
       // With a background the artboard is green. Without one: the Rive logo covers the canvas in black first, then the canvas
-      // is transparent in the corner (alpha 0) while the paper shows white in the middle.
+      // is transparent in the corner (alpha 0) while the paper is solid in the middle (white, or dark gray in dark mode).
       let up = d[1] > 150;
-      if (bgFree) { const c = ctx.getImageData(4, 8, 1, 1).data; up = d[3] === 0 && c[3] > 200 && c[0] > 200; }
+      if (bgFree) { const c = ctx.getImageData(4, 8, 1, 1).data; up = d[3] === 0 && c[3] > 200; }
       if (up || performance.now() - t0 > 7000) { setTimeout(() => { ready = true; }, 700); return; }
       setTimeout(check, 60);
     })();

@@ -241,3 +241,4 @@ Not part of the real app yet: a single HTML file with mock data, no server or da
 - The line above the animation (`#rfbLive`) shows the real step: Preparing, Uploading n%, Saving, Sending, no internet. The pencil writes until the server answers; one full pass (2.9 s) is built into the Rive file.
 - Opening a form calls `GET /users/me` to wake Lambda and Neon. CORS answers are remembered for 2 hours, which saves a round trip per request.
 - Fixed: if the animation did not load, a report was announced as sent without being sent.
+- Fixed: in dark mode every upload and report waited about 4 s more. The "animation is ready" check looked for white paper, and the dark paper is gray, so it ran into its 7 s limit. Test both themes when touching the animations.
